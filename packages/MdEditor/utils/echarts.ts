@@ -6,7 +6,9 @@ const isOption = (value: unknown): value is Option => {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 };
 
-// ECharts 的组件既支持单个对象，也支持数组；不递归扫描 dataset 等业务数据。
+const asList = <T>(value: T | T[]): T[] => (Array.isArray(value) ? value : [value]);
+
+// ECharts 的组件既支持单个对象，也支持数组；只访问已知配置节点，保留业务数据。
 const mapComponents = (value: any, transform: (item: Option) => Option) => {
   if (Array.isArray(value)) {
     return value.map((item) => (isOption(item) ? transform(item) : item));
@@ -34,19 +36,51 @@ const escapeDataViewLang = (value: any) => {
   });
 };
 
-// feature 和 lang 都可能从全局配置继承；只清洗 dataView 自身会漏掉父级入口。
-const sanitizeDataViewHost = (host: Option): Option => {
-  const result = { ...host };
-  if (host.lang != null) result.lang = escapeDataViewLang(host.lang);
+// DataView 将按钮颜色拼入 cssText，只允许常用颜色和不带回退值的 CSS 变量。
+const SAFE_CSS_COLOR =
+  /^(?:#[\da-f]{3,4}|#[\da-f]{6}(?:[\da-f]{2})?|[a-z]+|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([a-z\d.%\s,/+-]+\)|var\(--[\w-]+\))$/i;
 
+// 根配置、toolbox 和 dataView 都可能提供这些字段，title 则由各层分别处理。
+const sanitizeDataViewFields = (option: Option): Option => {
+  const result = { ...option };
+  if (option.lang != null) result.lang = escapeDataViewLang(option.lang);
+
+  // 只有缺少颜色键时，ECharts 才会填入主题默认色。
+  for (const key of ['buttonColor', 'buttonTextColor']) {
+    if (!Object.hasOwn(option, key)) continue;
+    const value = option[key];
+    const color = typeof value === 'string' ? value.trim() : '';
+    if (SAFE_CSS_COLOR.test(color)) result[key] = color;
+    else delete result[key];
+  }
+  return result;
+};
+
+const sanitizeDataViewHost = (host: Option): Option => {
+  const result = sanitizeDataViewFields(host);
   const dataView = host.feature?.dataView;
   if (isOption(dataView)) {
-    const next = { ...dataView };
+    const next = sanitizeDataViewFields(dataView);
     if (dataView.title != null) next.title = escapeHtml(String(dataView.title));
-    if (dataView.lang != null) next.lang = escapeDataViewLang(dataView.lang);
     result.feature = { ...host.feature, dataView: next };
   }
   return result;
+};
+
+const assertSafeFilter = (condition: unknown): void => {
+  if (!isOption(condition)) return;
+
+  // ECharts 在渲染线程编译并执行 reg，无法用定时器中断。拒绝整个条件可避免
+  // 删除 reg 后扩大过滤结果；只检查条件节点，不检查 source 或比较值中的同名字段。
+  if (Object.hasOwn(condition, 'reg')) {
+    throw new TypeError(
+      'ECharts dataset filter "reg" is disabled for untrusted content.'
+    );
+  }
+  for (const key of ['and', 'or']) {
+    if (Array.isArray(condition[key])) condition[key].forEach(assertSafeFilter);
+  }
+  if (condition.not) assertSafeFilter(condition.not);
 };
 
 const sanitizeTreeNode = (node: Option): Option => {
@@ -63,7 +97,7 @@ const getSeriesId = (series: Option) => {
 
 /**
  * 收敛 ECharts 自身的 HTML 与导航入口。JSON5 只限制语法，字符串模板仍可能进入
- * innerHTML。这里只复制并处理配置节点，不改写 dataset 或已识别普通系列的业务字段。
+ * innerHTML。只处理配置节点与内置数据过滤条件，保留 dataset.source 和系列业务数据。
  * 应用提供的函数仍是受信任代码；这个处理器不是 JavaScript 沙箱。
  */
 export const sanitizeEchartsOption = (option: unknown): Option => {
@@ -84,8 +118,7 @@ export const sanitizeEchartsOption = (option: unknown): Option => {
   const seriesIds = new Map<string, boolean>();
   let hasTreeSeries = false;
   for (const layer of layers) {
-    const seriesList = Array.isArray(layer.series) ? layer.series : [layer.series];
-    for (const series of seriesList) {
+    for (const series of asList(layer.series)) {
       if (!isOption(series) || !series.type) continue;
 
       const isTree = series.type === 'treemap' || series.type === 'sunburst';
@@ -99,6 +132,15 @@ export const sanitizeEchartsOption = (option: unknown): Option => {
 
   const sanitizeLayer = (layer: Option): Option => {
     const result = sanitizeDataViewHost(layer);
+
+    for (const dataset of asList(layer.dataset)) {
+      if (!isOption(dataset)) continue;
+      for (const transform of asList(dataset.transform)) {
+        if (transform?.type === 'filter' || transform?.type === 'echarts:filter') {
+          assertSafeFilter(transform.config);
+        }
+      }
+    }
 
     // 标题和 sunburst 节点的模型会回退到全局 link/sublink，父级也需要限制协议。
     for (const key of ['link', 'sublink']) {

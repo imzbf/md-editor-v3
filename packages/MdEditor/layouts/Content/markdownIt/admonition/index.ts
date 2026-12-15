@@ -18,38 +18,20 @@ const AdmonitionPlugin = (md: markdownit, options: AdmonitionPluginOps) => {
     markerChar = markerStr.charCodeAt(0),
     markerLen = markerStr.length;
 
-  let type = '',
-    title = '';
-
+  const baseClass = `${prefix}-admonition`;
   const render: Renderer.RenderRule = (tokens, idx, _options, _env, self) => {
     const token = tokens[idx];
 
     if (token.type === 'admonition_open') {
-      tokens[idx].attrPush([
+      token.attrJoin(
         'class',
-        `${prefix}-admonition ${prefix}-admonition-${token.info}`
-      ]);
+        token.info ? `${baseClass} ${baseClass}-${token.info}` : baseClass
+      );
     } else if (token.type === 'admonition_title_open') {
-      tokens[idx].attrPush(['class', `${prefix}-admonition-title`]);
+      token.attrJoin('class', `${baseClass}-title`);
     }
 
     return self.renderToken(tokens, idx, _options);
-  };
-
-  const validate = (params: string) => {
-    const array = params.trim().split(' ', 2);
-    title = '';
-    type = array[0];
-    if (array.length > 1) {
-      title = params.substring(type.length + 2);
-    }
-
-    // if (title === '' || !title) {
-    //   title = type;
-    // }
-
-    // 取消限制
-    // return types.includes(type);
   };
 
   md.block.ruler.before(
@@ -82,20 +64,21 @@ const AdmonitionPlugin = (md: markdownit, options: AdmonitionPluginOps) => {
       if (markerCount !== markers) {
         return false;
       }
-      pos -= (pos - start) % markerLen;
-
-      const markup = state.src.slice(start, pos);
-      const params = state.src.slice(pos, max);
-      // if (!validate(params)) {
-      //   return false;
-      // }
-      validate(params);
 
       // Since start is found, we can report success here in validation mode
       //
       if (silent) {
         return true;
       }
+
+      pos -= (pos - start) % markerLen;
+
+      const markup = state.src.slice(start, pos);
+      const params = state.src.slice(pos, max).trim();
+      // 类型只能占一个 class token；制表符、换页符等空白也必须作为标题分隔符。
+      // 使用局部值，避免嵌套解析或 silent 探测覆盖外层提示块的类型和标题。
+      const type = params.split(/\s+/, 1)[0];
+      const title = params.slice(type.length).trimStart();
 
       // Search for the end of the block
       //

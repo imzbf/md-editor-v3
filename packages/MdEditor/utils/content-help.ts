@@ -2,6 +2,7 @@ import { globalConfig } from '~/config';
 import CodeMirrorUt from '~/layouts/Content/codemirror';
 import { ERROR_CATCHER } from '~/static/event-name';
 import { InsertContentGenerator, UploadImgCallBackParam } from '~/type';
+import { getGlobalExtension } from '~/utils/dom';
 import bus from '~/utils/event-bus';
 
 export type ToolDirective =
@@ -140,14 +141,12 @@ const handleHeading = (direct: string, codeMirrorUt: CodeMirrorUt) => {
  * 处理代码格式化
  */
 const handlePrettier = async (codeMirrorUt: CodeMirrorUt, params: any) => {
-  const prettier =
-    window.prettier || globalConfig.editorExtensions.prettier?.prettierInstance;
-  const prettierPlugins = [
-    window.prettierPlugins?.markdown ||
-      globalConfig.editorExtensions.prettier?.parserMarkdownInstance
-  ];
+  const config = globalConfig.editorExtensions.prettier;
+  const prettier = config?.prettierInstance || getGlobalExtension('prettier');
+  const markdown =
+    config?.parserMarkdownInstance || getGlobalExtension('prettierPlugins')?.markdown;
 
-  if (!prettier || !prettierPlugins[0]) {
+  if (typeof prettier?.format !== 'function' || !markdown) {
     bus.emit(params.editorId as string, ERROR_CATCHER, {
       name: 'prettier',
       message: 'prettier is undefined'
@@ -161,7 +160,7 @@ const handlePrettier = async (codeMirrorUt: CodeMirrorUt, params: any) => {
   return {
     text: await prettier.format(codeMirrorUt.getValue(), {
       parser: 'markdown',
-      plugins: prettierPlugins
+      plugins: [markdown]
     }),
     options: { select: false, replaceAll: true }
   };

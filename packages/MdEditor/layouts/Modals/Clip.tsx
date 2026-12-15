@@ -16,6 +16,7 @@ import { globalConfig, prefix } from '~/config';
 import { ERROR_CATCHER, UPLOAD_IMAGE } from '~/static/event-name';
 import { StaticTextDefaultValue } from '~/type';
 import { base642File } from '~/utils';
+import { getGlobalExtension } from '~/utils/dom';
 import bus from '~/utils/event-bus';
 
 const props = {
@@ -64,17 +65,22 @@ export default defineComponent({
       () => {
         // 显示时构建实例及监听事件
         if (props.visible && !data.cropperInited) {
-          Cropper = Cropper || window.Cropper;
+          const globalCropper = getGlobalExtension('Cropper');
+          if (!Cropper && typeof globalCropper === 'function') {
+            Cropper = globalCropper;
+          }
 
           // 直接定义onchange，防止创建新的实例时遗留事件
           (uploadRef.value as HTMLInputElement).onchange = () => {
-            if (!Cropper) {
+            const CropperConstructor = Cropper || getGlobalExtension('Cropper');
+            if (typeof CropperConstructor !== 'function') {
               bus.emit(editorId, ERROR_CATCHER, {
                 name: 'Cropper',
                 message: 'Cropper is undefined'
               });
               return;
             }
+            Cropper = CropperConstructor;
 
             const fileList = (uploadRef.value as HTMLInputElement).files || [];
 
@@ -110,7 +116,7 @@ export default defineComponent({
           cropper?.destroy();
           previewTargetRef.value.style = '';
 
-          if (uploadImgRef.value) {
+          if (uploadImgRef.value && typeof Cropper === 'function') {
             cropper = new Cropper(uploadImgRef.value, {
               viewMode: 2,
               preview: (

@@ -1,15 +1,9 @@
-import { CDN_IDS } from './MdEditor/static';
-
 /**
- * 清空组件带来的副作用，例如
- * 1. 使用CDN嵌入的链接，为了保证多个组件能够正常使用，组件在卸载时不会主动移除
+ * 清空组件带来的副作用，仅移除加载器写入 head 的共享 CDN 资源标签，
+ * 避免误删正文中同 ID 的标题节点或宿主自行管理的标签。
  */
 export const clearSideEffects = () => {
-  (Object.keys(CDN_IDS) as Array<keyof typeof CDN_IDS>).forEach((key) => {
-    const ele = document.getElementById(CDN_IDS[key]);
-
-    if (ele) {
-      ele.remove();
-    }
-  });
+  document.head
+    .querySelectorAll('[data-md-editor-resource]')
+    .forEach((ele) => ele.remove());
 };

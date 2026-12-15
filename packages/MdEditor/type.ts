@@ -281,7 +281,10 @@ export interface GlobalConfig {
       ) => any;
       /**
        * 在 echartsConfig 之后、setOption 之前同步处理渲染配置。
-       * 默认使用 richText tooltip、转义数据视图文案并限制跳转协议。
+       * 默认使用 richText tooltip、转义数据视图文案、校验按钮颜色并限制跳转协议。
+       * DataView 按钮支持常用颜色及不带回退值的 CSS 变量，如 var(--accent)。
+       * 复杂颜色表达式可在宿主样式中定义为 CSS 变量后引用。
+       * 内置 dataset filter 的 reg 条件会抛出错误，避免在渲染线程执行不可信正则。
        * 与 parseOption 独立；内容可信时可配置 (option) => option 开放完整渲染能力。
        */
       sanitizeOption?: (

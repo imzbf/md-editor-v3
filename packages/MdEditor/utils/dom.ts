@@ -73,53 +73,115 @@ export const keyMove = (
   };
 };
 
+// 标记保存在 head 中的资源上，使多个预览及重复打包的加载器仍能共享同一资源。
+// 不使用全局 ID 查询，文档标题可合法地与扩展资源重名。
+const findManagedElement = (tagName: keyof HTMLElementTagNameMap, id?: string) => {
+  if (!id) return;
+
+  return Array.from(
+    document.head.querySelectorAll<HTMLElement>(`${tagName}[data-md-editor-resource]`)
+  ).find((element) => element.id === id);
+};
+
+const normalizeScriptType = (type: unknown) => {
+  const value = typeof type === 'string' ? type.trim().toLowerCase() : '';
+  return value === 'text/javascript' || value === 'application/javascript' ? '' : value;
+};
+
+const findPreloadedScript = (
+  attrs: Partial<Pick<HTMLScriptElement, 'id' | 'src' | 'type' | 'noModule'>>
+) => {
+  const { id, src } = attrs;
+  if (!id || typeof src !== 'string') return;
+
+  let requestedSrc: string;
+  try {
+    requestedSrc = new URL(src, document.baseURI).href;
+  } catch {
+    return;
+  }
+  const type = normalizeScriptType(attrs.type);
+  const noModule = Boolean(attrs.noModule);
+  return Array.from(document.querySelectorAll<HTMLScriptElement>('script[id]')).find(
+    (script) =>
+      script.id === id &&
+      script.src === requestedSrc &&
+      normalizeScriptType(script.type) === type &&
+      script.noModule === noModule
+  );
+};
+
 /**
- * 向页面插入外链标签
- *
- * @param ele
- * @param checkKey 全局名称
+ * 读取 window 上由脚本注册的扩展实例。
+ * 排除同 id/name 暴露的 DOM 节点、HTMLCollection 以及 iframe 对应的 WindowProxy。
  */
+export const getGlobalExtension = <T = any>(key: string): T | undefined => {
+  if (!key || !Object.hasOwn(window, key)) return undefined;
+  const extension = Reflect.get(window, key);
+  if (!extension || (typeof extension !== 'object' && typeof extension !== 'function')) {
+    return undefined;
+  }
+  try {
+    // 跨域 WindowProxy 访问非白名单属性会抛 SecurityError，先通过白名单属性 window 排除。
+    if (extension.window === extension) return undefined;
+  } catch {
+    return undefined;
+  }
+  if (
+    'nodeType' in extension ||
+    (typeof window.HTMLCollection === 'function' &&
+      extension instanceof window.HTMLCollection) ||
+    (typeof window.NodeList === 'function' && extension instanceof window.NodeList)
+  ) {
+    return undefined;
+  }
+  return extension as T;
+};
+
+/** 插入或复用扩展资源；checkKey 非空时通知调用方脚本的加载状态。 */
 export const appendHandler = <K extends keyof HTMLElementTagNameMap>(
   tagName: K,
   attributes: Partial<HTMLElementTagNameMap[K]>,
   checkKey = ''
 ) => {
-  const insertedEle = document.getElementById(attributes.id!);
+  const existing =
+    findManagedElement(tagName, attributes.id) ??
+    (tagName === 'script' ? findPreloadedScript(attributes) : undefined);
 
-  if (!insertedEle) {
-    // 浅拷贝
+  if (!existing) {
     const attrsCopy = { ...attributes };
-    attrsCopy.onload = null;
+    delete attrsCopy.onload;
     const ele = createHTMLElement(tagName, attrsCopy);
+    ele.setAttribute('data-md-editor-resource', '');
+    ele.addEventListener('load', () => (ele.dataset.mdEditorLoaded = 'true'), {
+      once: true
+    });
     if (attributes.onload) {
-      ele.addEventListener('load', attributes.onload);
+      ele.addEventListener('load', attributes.onload, { once: true });
     }
     document.head.appendChild(ele);
-  } else if (checkKey !== '') {
-    if (Reflect.get(window, checkKey)) {
-      // 实例已存在，直接触发load事件
-      attributes.onload?.call(insertedEle, new Event('load'));
-    } else {
-      if (attributes.onload) {
-        insertedEle.addEventListener('load', attributes.onload);
-      }
-    }
+    return;
+  }
+
+  if (checkKey === '') return;
+
+  // 自管资源以 load 事件为准，宿主预加载的脚本还可通过全局实例确认就绪。
+  if (
+    existing.dataset.mdEditorLoaded === 'true' ||
+    (!existing.hasAttribute('data-md-editor-resource') && getGlobalExtension(checkKey))
+  ) {
+    attributes.onload?.call(existing, new Event('load'));
+  } else if (attributes.onload) {
+    existing.addEventListener('load', attributes.onload, { once: true });
   }
 };
 
-/**
- * 更新插入的元素属性
- *
- * @param id id选择器
- * @param attr 属性名
- * @param value 属性值
- */
+/** 替换加载器创建的同类资源，保留页面中同 ID 的其他元素。 */
 export const updateHandler = <K extends keyof HTMLElementTagNameMap>(
   tagName: K,
   attributes: Partial<HTMLElementTagNameMap[K]>
 ) => {
-  const insertedEle = document.getElementById(attributes.id!);
-  insertedEle?.remove();
+  findManagedElement(tagName, attributes.id)?.remove();
 
   appendHandler(tagName, attributes);
 };
