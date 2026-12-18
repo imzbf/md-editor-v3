@@ -10,7 +10,8 @@ export interface XSSPluginType {
   // https://github.com/leizongmin/js-xss/blob/master/README.zh.md
   xss?: (_xss: typeof xss) => XSS.IFilterXSSOptions | xss.IFilterXSSOptions;
   /**
-   * 它不会覆盖默认的白名单，而是把默认白名单、内置白名单结合
+   * 在 js-xss 和插件的默认白名单上追加标签和属性名。
+   * 如需启用 iframe，宿主还应校验来源、强制使用受限的 sandbox 并限制 allow 权限。
    */
   extendedWhiteList?: xss.IFilterXSSOptions['whiteList'];
 }
@@ -18,23 +19,14 @@ export interface XSSPluginType {
 const MdWhiteList: xss.IFilterXSSOptions['whiteList'] = {
   img: ['class'],
   // 支持任务列表
-  input: ['class', 'disabled', 'type', 'checked'],
-  // 主要支持youtobe、腾讯视频、哔哩哔哩等内嵌视频代码
-  iframe: [
-    'class',
-    'width',
-    'height',
-    'src',
-    'title',
-    'border',
-    'frameborder',
-    'framespacing',
-    'allow',
-    'allowfullscreen'
-  ]
+  input: ['class', 'disabled', 'type', 'checked']
 };
 
-export const XSSPlugin = (md: markdownit, options: XSSPluginType) => {
+/**
+ * 仅过滤 Markdown 中的原生 HTML token，默认转义 iframe。
+ * 渲染不可信 HTML 时，请通过组件的 sanitize 接入 DOMPurify 等工具清洗完整输出。
+ */
+export const XSSPlugin = (md: markdownit, options: XSSPluginType = {}) => {
   const { extendedWhiteList = {}, xss: xssOption = {} } = options;
   let xssIns: xss.FilterXSS;
 
