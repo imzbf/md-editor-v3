@@ -90,7 +90,7 @@ export const mdPreviewProps = {
   /**
    * 5.x版本开始 editorId 的替换
    *
-   * @default 'md-editor-v3'
+   * @default undefined (a unique id is generated, e.g. 'md-editor-v-0')
    */
   id: {
     type: String as PropType<string>,
@@ -348,7 +348,7 @@ export const editorProps = {
   /**
    * 格式化md
    *
-   * @default true
+   * @default false
    */
   noPrettier: {
     type: Boolean as PropType<boolean>,
@@ -532,7 +532,7 @@ export const editorProps = {
    * 输入框的默认宽度
    *
    * @example '100px'/'50%'
-   * @default '50%
+   * @default '50%'
    */
   inputBoxWidth: {
     type: String as PropType<string>,
