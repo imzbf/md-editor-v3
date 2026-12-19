@@ -355,6 +355,8 @@ gitGraph
 
 ## 🙈 提示
 
+提示块起始行中，`!!!` 后的第一个词是类型。类型与可选标题之间可用空格或制表符分隔。
+
 !!! note 支持的类型
 
 note、abstract、info、tip、success、question、warning、failure、danger、bug、example、quote、hint、caution、error、attention
@@ -381,7 +383,11 @@ failure、danger、bug、example、quote、hint、caution、error、attention
 
 支持反引号或波浪线围栏（如 `~~~echarts`），也支持列表和引用中的代码块；只有围栏正确闭合后才初始化图表。
 
-默认渲染防护会将 tooltip 设为 `richText`，HTML formatter 作为文本显示；同时转义数据视图文案并限制图表链接协议。`baseOption`、时间轴和 media 配置也遵循这些规则。`parseOption` 仅负责解析，更换解析器不会关闭渲染防护；仅对完全可信的文档才可覆盖 `editorExtensions.echarts.sanitizeOption`。详见 [ECharts 配置与渲染防护](https://imzbf.github.io/md-editor-v3/zh-CN/api#%F0%9F%A5%A0%20editorExtensions)。
+默认渲染防护会将 tooltip 设为 `richText`，HTML formatter 作为文本显示；同时转义数据视图文案并限制图表链接协议。`baseOption`、时间轴和 media 配置也遵循这些规则。
+
+数据视图的 `buttonColor` 和 `buttonTextColor` 支持十六进制、`rgb()`、`hsl()` 等常用颜色格式，也支持不带回退值的 `var(--name)`。在 `dataset` 的内置 `filter` 转换中，筛选条件不能使用 `reg`。
+
+`parseOption` 仅负责解析，更换解析器不会关闭渲染防护；仅对完全可信的文档才可覆盖 `editorExtensions.echarts.sanitizeOption`。详见 [ECharts 配置与渲染防护](https://imzbf.github.io/md-editor-v3/zh-CN/api#%F0%9F%A5%A0%20editorExtensions)。
 
 ```echarts
 {

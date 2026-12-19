@@ -808,6 +808,8 @@ yarn add screenfull katex cropperjs@1 mermaid highlight.js prettier
 
 !!!
 
+Prettier 主库和 Markdown 插件可独立配置，各自优先使用注入的实例。使用本地 Cropper 实例时，无需手动设置 `window.Cropper`。
+
 main.js
 
 ```js
@@ -879,32 +881,22 @@ const text = ref('');
 
 ### 🔒 编译时处理 XSS
 
-原生 HTML 默认通过 `html: false` 关闭，添加 `XSSPlugin` 不会开启 HTML 解析。需要渲染原生 HTML 时，请先通过 [markdownItConfig](https://imzbf.github.io/md-editor-v3/zh-CN/api#%F0%9F%8D%A4%20markdownItConfig) 显式开启。该插件仅处理 HTML token，清洗最终生成的 HTML 请使用 `sanitize`。
+原生 HTML 解析（`html: false`）和 `XSSPlugin` 默认都关闭。启用插件不会开启 HTML 解析。如需渲染原生 HTML，请通过 [markdownItConfig](https://imzbf.github.io/md-editor-v3/zh-CN/api#%F0%9F%8D%A4%20markdownItConfig) 单独开启。
 
-5.0 版本将内置的 XSS 扩展导出了，不再默认添加， 导出的 XSS 扩展在默认白名单的基础上，增加了部分标签和属性：
+`XSSPlugin` 逐个过滤原生 HTML token（`html_block` 和 `html_inline`）。从 7.2.0 开始，默认白名单不再包含 `<iframe>`，插件会将其转义为文本。
+
+插件在 js-xss 默认白名单的基础上，仅为 `img` 和 `input` 补充以下属性。
 
 ```json::close
 {
   "img": ["class"],
-  // 支持任务列表
-  "input": ["class", "disabled", "type", "checked"],
-  // 主要支持youtobe、腾讯视频、哔哩哔哩等内嵌视频代码
-  "iframe": [
-    "class",
-    "width",
-    "height",
-    "src",
-    "title",
-    "border",
-    "frameborder",
-    "framespacing",
-    "allow",
-    "allowfullscreen"
-  ]
+  "input": ["class", "disabled", "type", "checked"]
 }
 ```
 
 #### 🔒 添加 xss 扩展
+
+`markdownItPlugins` 的类型定义要求每个插件都提供 `options` 字段。使用默认配置时传入 `options: {}`。从 7.2.0 开始，如果改用 `md.use` 直接注册，可以省略配置对象，写成 `md.use(XSSPlugin)`。
 
 ```js
 import { config, XSSPlugin } from 'md-editor-v3';
@@ -925,11 +917,10 @@ config({
 
 #### 🔏 修改 xss 配置
 
-我们添加一个允许图片加载失败的事件
+`extendedWhiteList` 在 js-xss 和插件的默认白名单上追加标签和属性名。下例为 `img` 增加 `decoding` 属性。
 
 ```js
 import { config, XSSPlugin } from 'md-editor-v3';
-// import { getDefaultWhiteList } from 'xss';
 
 config({
   markdownItPlugins(plugins) {
@@ -939,33 +930,8 @@ config({
         type: 'xss',
         plugin: XSSPlugin,
         options: {
-          // 方式一：自行扩展全部
-          // xss() {
-          //   return {
-          //     whiteList: Object.assign({}, getDefaultWhiteList(), {
-          //       // 如果你需要使用任务列表，请保留这项配置
-          //       img: ['class'],
-          //       input: ['class', 'disabled', 'type', 'checked'],
-          //       // 如果你需要使用嵌入视频代码，请保留这项配置
-          //       iframe: [
-          //         'class',
-          //         'width',
-          //         'height',
-          //         'src',
-          //         'title',
-          //         'border',
-          //         'frameborder',
-          //         'framespacing',
-          //         'allow',
-          //         'allowfullscreen'
-          //       ],
-          //       img: ['onerror']
-          //     })
-          //   };
-          // },
-          // 方式二：在默认白名单的基础上新增。^4.15.6
           extendedWhiteList: {
-            img: ['onerror'],
+            img: ['decoding'],
           },
         },
       },
@@ -974,11 +940,56 @@ config({
 });
 ```
 
-更新详细配置参考 [js-xss](https://github.com/leizongmin/js-xss/blob/master/README.zh.md)
+如果提供 `xss` 回调，插件会直接使用回调返回的 [js-xss](https://github.com/leizongmin/js-xss/blob/master/README.zh.md) 配置，跳过白名单合并，`extendedWhiteList` 也不会生效。
+
+#### 🎬 重新开启视频嵌入
+
+!!! warning 仅适用于完全可信的 Markdown
+
+`extendedWhiteList` 只指定允许的标签和属性名，不校验 `src` 的来源，也不限制 `allow` 授予的权限。将 `sandbox` 列入白名单可以保留已有的 `sandbox` 属性，但不会自动启用沙箱。
+
+对于不可信内容，建议改用 Markdown 链接。若必须嵌入视频，应用须将 `src` 限定为可信来源，强制设置受限的 `sandbox`，限制 `allow` 授予的权限，并通过 `sanitize` 清洗完整的 HTML 输出。
+
+!!!
+
+以下是独立示例，请在创建 `MdEditor` 或 `MdPreview` 前配置一次。
+
+若已通过 `markdownItPlugins` 注册 `XSSPlugin`，请将下例的属性名合并到该插件的 `options.extendedWhiteList.iframe` 中，并在 `markdownItConfig` 中开启 `html: true`。**不要再调用 `md.use(XSSPlugin)` 重复注册**，否则嵌入代码仍可能被转义为文本。
+
+```js
+import { config, XSSPlugin } from 'md-editor-v3';
+
+const iframeAttrs = [
+  'width', 'height', 'src', 'title', 'frameborder',
+  'allow', 'referrerpolicy', 'allowfullscreen', 'sandbox',
+];
+
+config({
+  markdownItConfig(md) {
+    md.set({ html: true });
+  },
+  markdownItPlugins(plugins) {
+    return [
+      ...plugins,
+      {
+        type: 'xss',
+        plugin: XSSPlugin,
+        options: { extendedWhiteList: { iframe: iframeAttrs } },
+      },
+    ];
+  },
+});
+```
+
+将视频平台提供的完整嵌入代码直接粘贴到 Markdown 的空行中，不要用代码块包裹。
+
+```html
+<iframe width="560" height="315" src="https://www.youtube.com/embed/d1QurfIzO2E?si=TDr9jCQo5U9FG5KK" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+```
 
 ### 🔒 编译后处理 XSS
 
-通过`sanitize`属性，自行处理不安全的 html 内容。例如：使用`sanitize-html`处理
+处理不可信 HTML 时，即使已启用 `XSSPlugin`，也应通过 `sanitize` 接入 DOMPurify 等工具，清洗完整的 HTML 输出。下例使用 `sanitize-html`。
 
 ```shell
 yarn add sanitize-html
@@ -1337,9 +1348,9 @@ config({
 | 原生 HTML | `html: false`，标签作为文本显示 | `markdownItConfig(md)` 中调用 `md.set({ html: true })` |
 | Mermaid | `securityLevel: 'strict'`，文档不能覆盖受保护配置 | `mermaidConfig(base)` 返回 `{ ...base, securityLevel: 'loose' }` |
 | KaTeX | `trust: false` | `katexConfig(base)` 返回 `{ ...base, trust: true }` 或提供信任判断函数 |
-| ECharts | JSON5 对象解析；tooltip 使用 `richText`，数据视图文案转义，跳转协议受限 | 分别配置 `parseOption` 和 `sanitizeOption` |
+| ECharts | 解析 JSON5 对象，使用 `richText` 提示框，转义数据视图文案，校验按钮颜色和链接协议 | 分别配置 `parseOption` 和 `sanitizeOption` |
 
-默认渲染防护会将 tooltip 设为 `richText`，HTML formatter 作为文本显示；同时转义数据视图文案并限制图表链接协议。`baseOption`、时间轴和 media 配置也遵循这些规则。`parseOption` 仅负责解析，更换解析器不会关闭渲染防护；仅对完全可信的文档才可覆盖 `editorExtensions.echarts.sanitizeOption`。详见 [ECharts 配置与渲染防护](https://imzbf.github.io/md-editor-v3/zh-CN/api#%F0%9F%A5%A0%20editorExtensions)。
+ECharts 默认将 HTML formatter 的内容显示为文本，并拒绝 `dataset` 内置 `filter` 中的 `reg` 条件。`baseOption`、时间轴和 `media` 配置也遵循这些规则。更换 `parseOption` 不会关闭渲染防护。仅对完全可信的文档才可覆盖 `editorExtensions.echarts.sanitizeOption`。详见 [ECharts 配置与渲染防护](https://imzbf.github.io/md-editor-v3/zh-CN/api#%F0%9F%A5%A0%20editorExtensions)。
 
 ## 🧻 编辑此页面
 

@@ -1,5 +1,22 @@
 下面仅列举不兼容的内容，兼容内容不作展示。
 
+## 🔒 从 7.1.2 升级到 7.2.0
+
+### 🎬 XSSPlugin 与 iframe 嵌入
+
+启用 `html: true` 并使用 `XSSPlugin` 的默认白名单时，插件现在会将 `<iframe>` 转义为文本。使用默认的 `html: false`、未注册 `XSSPlugin` 或提供了自定义 `xss` 回调的应用不受此次白名单变更影响。
+
+如果无需嵌入视频，可将 `<iframe>` 替换为 Markdown 链接。若要在完全可信的 Markdown 中保留视频嵌入，参见[🎬 重新开启视频嵌入](https://imzbf.github.io/md-editor-v3/zh-CN/demo#%F0%9F%8E%AC%20%E9%87%8D%E6%96%B0%E5%BC%80%E5%90%AF%E8%A7%86%E9%A2%91%E5%B5%8C%E5%85%A5)。已配置 `extendedWhiteList.iframe` 的应用须显式列出 `src`、`width`、`height` 等所需属性，这些属性不再从内置白名单继承。
+
+若必须在不可信内容中保留嵌入，应用须将 `src` 限定为可信来源，强制设置受限的 `sandbox`，限制 `allow` 授予的权限，并通过 `sanitize` 清洗完整的 HTML 输出。
+
+### 📊 ECharts 渲染配置
+
+默认的 `editorExtensions.echarts.sanitizeOption` 新增两项检查：
+
+- 数据视图的 `buttonColor` 和 `buttonTextColor` 不再直接支持 `var(--accent, #123456)` 或 `color-mix()`。编辑器会移除这些颜色配置。请在应用样式中将表达式定义为 CSS 变量，再用 `var(--dv-bg)` 这样的形式引用。
+- 内置 `dataset` 转换 `filter` 和 `echarts:filter` 的筛选条件中若含有 `reg`，编辑器会拒绝整个图表配置。请预先筛选数据或改用比较条件。
+
 ## 🧙🏼 从 6.x 升级到 7.x
 
 ### 事件

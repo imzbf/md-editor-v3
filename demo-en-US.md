@@ -801,6 +801,8 @@ We recommend configuring it at the project entry point, such as in `main.js` for
 
 !!!
 
+You can configure Prettier core and its Markdown plugin independently. Each injected instance takes precedence. If you use a local Cropper instance, you don't need to set `window.Cropper` manually.
+
 main.js
 
 ```js
@@ -870,32 +872,22 @@ const text = ref('');
 
 ### 🔒 Handling XSS at Compile Time
 
-Raw HTML is disabled by default through `html: false`. Adding `XSSPlugin` does not enable HTML parsing. To render raw HTML, explicitly enable it through [markdownItConfig](https://imzbf.github.io/md-editor-v3/en-US/api#%F0%9F%8D%A4%20markdownItConfig). This plugin only processes HTML tokens; use `sanitize` to sanitize the final generated HTML.
+Raw HTML (`html: false`) and `XSSPlugin` are both disabled by default. Enabling the plugin does not enable HTML parsing. To render raw HTML, enable it separately through [markdownItConfig](https://imzbf.github.io/md-editor-v3/en-US/api#%F0%9F%8D%A4%20markdownItConfig).
 
-Version 5.0 exports the built-in XSS plugin, which is no longer added by default. The exported XSS plugin includes additional tags and attributes on top of the default whitelist:
+`XSSPlugin` filters raw HTML tokens (`html_block` and `html_inline`) individually. Starting with 7.2.0, the default allowlist no longer includes `<iframe>`, so the plugin escapes it as text.
+
+The plugin adds only the following `img` and `input` attributes to the default js-xss allowlist.
 
 ```json::close
 {
   "img": ["class"],
-  // Task List
-  "input": ["class", "disabled", "type", "checked"],
-  // Embedded video codes such as YouTube, WeTV, and Bilibili
-  "iframe": [
-    "class",
-    "width",
-    "height",
-    "src",
-    "title",
-    "border",
-    "frameborder",
-    "framespacing",
-    "allow",
-    "allowfullscreen"
-  ]
+  "input": ["class", "disabled", "type", "checked"]
 }
 ```
 
 #### 🔒 Add XSS extension
+
+In TypeScript, `markdownItPlugins` requires an `options` field for each plugin. Use `options: {}` for the defaults. Starting with 7.2.0, you can omit the options object when registering the plugin directly with `md.use(XSSPlugin)`.
 
 ```js
 import { config, XSSPlugin } from 'md-editor-v3';
@@ -916,11 +908,10 @@ config({
 
 #### 🔏 Modify XSS configuration
 
-Add a configuration that allows for events where image loading fails
+Use `extendedWhiteList` to add tags and attribute names to the combined js-xss and plugin allowlists. This example allows the `decoding` attribute on `img`.
 
 ```js
 import { config, XSSPlugin } from 'md-editor-v3';
-// import { getDefaultWhiteList } from 'xss';
 
 config({
   markdownItPlugins(plugins) {
@@ -930,33 +921,8 @@ config({
         type: 'xss',
         plugin: XSSPlugin,
         options: {
-          // Option 1: Extend All by Yourself
-          // xss() {
-          //   return {
-          //     whiteList: Object.assign({}, getDefaultWhiteList(), {
-          //       // If you need to use task list, please keep this configuration
-          //       img: ['class'],
-          //       input: ['class', 'disabled', 'type', 'checked'],
-          //       // If you need to use embedded video code, please keep this configuration
-          //       iframe: [
-          //         'class',
-          //         'width',
-          //         'height',
-          //         'src',
-          //         'title',
-          //         'border',
-          //         'frameborder',
-          //         'framespacing',
-          //         'allow',
-          //         'allowfullscreen'
-          //       ],
-          //       img: ['onerror']
-          //     })
-          //   };
-          // }
-          // Option 2: Add on Top of the Default Whitelist. ^4.15.6
           extendedWhiteList: {
-            img: ['onerror'],
+            img: ['decoding'],
           },
         },
       },
@@ -965,11 +931,56 @@ config({
 });
 ```
 
-More configuration references: [js-xss](https://github.com/leizongmin/js-xss/tree/master)
+If you provide an `xss` callback, the plugin passes the returned options directly to [js-xss](https://github.com/leizongmin/js-xss/tree/master). It skips the allowlist merge and ignores `extendedWhiteList`.
+
+#### 🎬 Re-enable video embeds
+
+!!! warning For fully trusted Markdown only
+
+`extendedWhiteList` specifies only tag and attribute names. It does not check the origin of `src` or limit the permissions granted by `allow`. Listing `sandbox` preserves an existing `sandbox` attribute but does not enforce sandboxing.
+
+For untrusted content, prefer Markdown links. If you must embed videos, restrict `src` to trusted origins, enforce a restrictive `sandbox`, limit the permissions granted by `allow`, and use `sanitize` to clean the entire HTML output.
+
+!!!
+
+This is a standalone example. Configure it once before creating `MdEditor` or `MdPreview`.
+
+If you already registered `XSSPlugin` through `markdownItPlugins`, merge the attribute names below into the plugin’s `options.extendedWhiteList.iframe` and enable `html: true` in `markdownItConfig`. **Do not register the plugin again with `md.use(XSSPlugin)`** or it may still escape the embed code as text.
+
+```js
+import { config, XSSPlugin } from 'md-editor-v3';
+
+const iframeAttrs = [
+  'width', 'height', 'src', 'title', 'frameborder',
+  'allow', 'referrerpolicy', 'allowfullscreen', 'sandbox',
+];
+
+config({
+  markdownItConfig(md) {
+    md.set({ html: true });
+  },
+  markdownItPlugins(plugins) {
+    return [
+      ...plugins,
+      {
+        type: 'xss',
+        plugin: XSSPlugin,
+        options: { extendedWhiteList: { iframe: iframeAttrs } },
+      },
+    ];
+  },
+});
+```
+
+Paste the full embed code from the video platform on a blank line in Markdown, without code fences.
+
+```html
+<iframe width="560" height="315" src="https://www.youtube.com/embed/d1QurfIzO2E?si=TDr9jCQo5U9FG5KK" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+```
 
 ### 🔒 Handling XSS after Compilation
 
-Using `sanitize` to sanitize `html`. eg: `sanitize-html`
+When rendering untrusted HTML, use the `sanitize` prop with a library such as DOMPurify to sanitize the entire HTML output, even with `XSSPlugin` enabled. This example uses `sanitize-html`.
 
 ```shell
 yarn add sanitize-html
@@ -1326,9 +1337,9 @@ Built-in renderers treat document content as untrusted by default. Configure eac
 | Raw HTML | `html: false`; tags appear as text | Call `md.set({ html: true })` in `markdownItConfig(md)` |
 | Mermaid | `securityLevel: 'strict'`; document directives cannot override protected settings | Return `{ ...base, securityLevel: 'loose' }` from `mermaidConfig(base)` |
 | KaTeX | `trust: false` | Return `{ ...base, trust: true }` or a trust predicate from `katexConfig(base)` |
-| ECharts | JSON5 object parsing, `richText` tooltips, escaped data-view labels, restricted navigation protocols | Configure `parseOption` and `sanitizeOption` independently |
+| ECharts | JSON5 objects, `richText` tooltips, escaped DataView labels, checks on button colors and link protocols | Configure `parseOption` and `sanitizeOption` independently |
 
-Default rendering protection sets tooltips to `richText`, so HTML formatters appear as text. It also escapes data-view labels and restricts chart link protocols, including in `baseOption`, timeline, and media options. `parseOption` only controls parsing; replacing it keeps rendering protection enabled. Override `editorExtensions.echarts.sanitizeOption` only for fully trusted documents. See [ECharts configuration and rendering protection](https://imzbf.github.io/md-editor-v3/en-US/api#%F0%9F%A5%A0%20editorExtensions).
+By default, ECharts tooltips display HTML formatter output as text, and the editor rejects `reg` conditions in the built-in `dataset` filter. These rules also apply to `baseOption`, timeline, and `media` options. Replacing `parseOption` keeps rendering protection enabled. Override `editorExtensions.echarts.sanitizeOption` only for fully trusted documents. See [ECharts configuration and rendering protection](https://imzbf.github.io/md-editor-v3/en-US/api#%F0%9F%A5%A0%20editorExtensions).
 
 ## 🧻 Edit This Page
 

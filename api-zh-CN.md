@@ -53,20 +53,18 @@
 ### 🎲 editorId
 
 - **类型**：`string`
-- **默认值**：`undefined`（未传入时自动生成）
+- **默认值**：`undefined`
 
-  已过时。5.x 版本开始使用 id 替换。
-
-  编辑器唯一标识，使用默认前缀和`useId`拼接。~~当使用服务端渲染时，请务必设置该属性为固定值，防止产生服务端与客户端渲染内容不一致错误提示。~~，5.0 开始没有该限制。
+  自 5.x 起已弃用，请改用 `id`。仅当 `id` 未传入或为空字符串时，编辑器才会使用 `editorId`。
 
 ---
 
 ### 🎲 id
 
 - **类型**：`string`
-- **默认值**：`undefined`（未传入时自动生成）
+- **默认值**：`undefined`
 
-  编辑器唯一标识，使用默认前缀和`useId`拼接。
+  编辑器的唯一标识。`id` 优先于 `editorId`。两者均未设置或为空字符串时，编辑器会调用 `useId()` 自动生成以 `md-editor-` 开头的标识。自 5.0 起，服务端渲染也无需指定固定标识。
 
 ---
 
@@ -220,7 +218,7 @@
 
   !!! warning
 
-  默认的 `html: false` 会将 Markdown 中的原生 HTML 当作普通文本处理，但不会清洗插件生成的 HTML。需要清洗最终输出时，请通过该属性处理。`XSSPlugin` 从 v5 起单独导出且默认不启用，它处理的是 HTML token，不等同于清洗最终输出。参阅[修改 xss 配置](https://imzbf.github.io/md-editor-v3/zh-CN/demo#%F0%9F%94%8F%20%E4%BF%AE%E6%94%B9%20xss%20%E9%85%8D%E7%BD%AE)。
+  默认的 `html: false` 会将 Markdown 中的原生 HTML 显示为文本，插件生成的 HTML 仍会参与渲染。`XSSPlugin` 仅过滤原生 HTML token。处理不可信内容时，请通过 `sanitize` 接入 DOMPurify 等工具，清洗 `MdEditor` 或 `MdPreview` 编译出的完整 HTML。参阅[修改 xss 配置](https://imzbf.github.io/md-editor-v3/zh-CN/demo#%F0%9F%94%8F%20%E4%BF%AE%E6%94%B9%20xss%20%E9%85%8D%E7%BD%AE)。
 
   !!!
 
@@ -781,7 +779,7 @@ defineProps<{
 - **类型**：`string`
 - **默认值**：`'50%'`
 
-  输入框默认的宽度
+  输入框的默认宽度。建议使用百分比，例如 `'60%'`。如果传入的值以 `px` 结尾，编辑器会回退到 `'50%'`。
 
 ![](https://imzbf.github.io/md-editor-v3/imgs/drag-width.gif)
 
@@ -1848,7 +1846,7 @@ config({
 
 ### 🥠 editorExtensions
 
-类型如下，用于配置编辑器内部的扩展
+使用 `editorExtensions` 配置扩展实例和资源地址。若应用已通过 `<script>` 引入扩展，编辑器只会复用 `id`、解析后的 `src`、脚本类型和 `noModule` 均匹配的脚本。
 
 ```typescript
 import { config } from 'md-editor-v3';
@@ -1914,7 +1912,8 @@ export interface EditorExtensions {
     ) => any;
     /**
      * 在 echartsConfig 之后、setOption 之前同步处理渲染配置。
-     * 默认使用 richText tooltip、转义数据视图文案并限制跳转协议。
+     * 默认使用 richText tooltip、转义数据视图文案、校验按钮颜色并限制跳转协议。
+     * 内置 dataset filter 的 reg 条件会抛出错误。
      */
     sanitizeOption?: (
       option: any,
@@ -1934,9 +1933,10 @@ export interface EditorExtensions {
 完整调用顺序为 `parseOption → echartsConfig → sanitizeOption → setOption`。JSON5 阻止解析阶段执行 JavaScript，但字符串仍可能携带 HTML，因此默认的 `editorExtensions.echarts.sanitizeOption` 会在 `echartsConfig` 之后同步处理配置：
 
 - tooltip 固定使用 `renderMode: 'richText'`，HTML 字符串作为文本绘制；文档中的 `renderMode: 'html'` 不会恢复 HTML tooltip。
-- 转义 `toolbox.feature.dataView` 的 `title` 和 `lang` 文案，包括从工具箱和顶层配置继承的值。
+- 转义 `toolbox.feature.dataView` 的 `title` 和 `lang` 文案，并校验按钮颜色，包括从工具箱和顶层配置继承的值。
+- 内置 `dataset.transform` 的 `filter` 和 `echarts:filter` 条件中出现 `reg` 时，整个图表配置会被拒绝。此规则也适用于 `and`、`or` 和 `not` 中的嵌套条件。`dataset.source` 中名为 `reg` 的数据字段不受影响。
 - 限制标题的 `link` / `sublink` 及 treemap、sunburst 节点的 `link`，包括从顶层继承的链接。允许 HTTP(S)、`mailto:`、`tel:` 和相对地址，移除 `javascript:` 等其他协议。
-- 同样处理 `baseOption`、时间轴 `options` 和 `media[].option`，保留已识别的普通系列及 `dataset` 中的业务数据。
+- 同样处理 `baseOption`、时间轴 `options` 和 `media[].option`，保留已识别的普通系列及 `dataset.source` 中的业务数据。
 
 混合图表中，增量系列若省略 `type`（或传入空值）且没有可识别的 `id`，其 `link` 也会受树图协议限制。需要保留普通系列中的同名业务字段时，请提供明确的 `type` 或稳定的 `id`。
 
@@ -1961,6 +1961,29 @@ config({
 `sanitizeOption(option, { editorId, element })` 必须同步返回 option。解析、清洗或 `setOption` 失败时，会通过 `onError` 报告 `name: 'echarts'`，保留转义后的代码块源码；已初始化的失败实例会被释放。
 
 上述 `onError` 回调属于 `MdEditor`；`MdPreview` 当前不提供此事件。
+
+#### DataView 按钮颜色
+
+`toolbox.feature.dataView` 的 `buttonColor`（背景色）和 `buttonTextColor`（文字色）支持 `#123456`、`rgb(255, 255, 255)` 等常用颜色，也支持不带回退值的 `var(--accent)`。默认的 `sanitizeOption` 会单独移除格式不受支持的颜色字段，让 ECharts 使用主题默认值。
+
+如果需要 `var(--accent, #123456)` 或 `color-mix()`，请在宿主应用的全局样式中定义变量。以下示例在未设置 `--accent` 时使用 `#123456`。
+
+```css
+.md-editor .md-editor-echarts {
+  --dv-bg: var(--accent, #123456);
+  --dv-fg: color-mix(in srgb, white 90%, black);
+}
+```
+
+然后在 `toolbox.feature.dataView` 中引用这两个变量。
+
+```json
+{
+  "show": true,
+  "buttonColor": "var(--dv-bg)",
+  "buttonTextColor": "var(--dv-fg)"
+}
+```
 
 ---
 
@@ -2655,9 +2678,7 @@ console.log(allToolbar, allFooter, zh_CN, en_US, editorExtensionsAttrs, prefix);
 
 `>=5.0.0`
 
-清空组件带来的副作用，例如
-
-1. 使用 CDN 嵌入的链接，为了保证多个组件能够正常使用，组件在卸载时不会主动移除
+从 7.2.0 开始，`clearSideEffects()` 只移除编辑器加载器添加到 `<head>` 的脚本和样式链接。宿主应用预先引入的资源和正文中同 `id` 的元素会保留。
 
 ```js
 import { clearSideEffects } from 'md-editor-v3';
@@ -2667,15 +2688,29 @@ clearSideEffects();
 
 !!! warning
 
-这会删除掉页面中的 CDN 引用，如果当前页面还存在该组件实例，请不要这样做！
+同一页面上的 `MdEditor` 和 `MdPreview` 共享这些资源，单个组件卸载时不会自动清理。请在所有相关实例卸载后再调用。
 
 !!!
 
 ### XSSPlugin
 
-`>=5.0.0`
+`>=5.0.0`（单独导出）
+
+`XSSPlugin` 是可选的 markdown-it 插件，默认不注册。注册插件不会开启原生 HTML 解析。启用 `html: true` 后，插件逐个过滤块级和行内的原生 HTML token。处理不可信内容时，请通过 `sanitize` 清洗完整的 HTML 输出。
+
+直接注册插件时，默认配置随版本而异：
+
+- **7.1.2**：需调用 `md.use(XSSPlugin, {})`。默认白名单包含 `<iframe>`。
+- **从 7.2.0 开始**：可省略配置对象，直接调用 `md.use(XSSPlugin)`。插件默认将 `<iframe>` 转义为文本。
+
+自定义配置：
+
+- `extendedWhiteList` 在 js-xss 和插件的默认白名单上追加标签和属性名。
+- 设置 `xss` 回调后，插件直接使用回调返回的 js-xss 配置，跳过白名单合并并忽略 `extendedWhiteList`。
 
 使用示例：[添加 xss 扩展](https://imzbf.github.io/md-editor-v3/zh-CN/demo#%F0%9F%94%92%20添加%20xss%20扩展)
+
+如需在完全可信的 Markdown 中嵌入视频，参见[🎬 重新开启视频嵌入](https://imzbf.github.io/md-editor-v3/zh-CN/demo#%F0%9F%8E%AC%20%E9%87%8D%E6%96%B0%E5%BC%80%E5%90%AF%E8%A7%86%E9%A2%91%E5%B5%8C%E5%85%A5)。
 
 ## ✍️ 编辑此页面
 

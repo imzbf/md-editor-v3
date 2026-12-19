@@ -1,5 +1,22 @@
 This is the content that is incompatible only.
 
+## 🔒 Upgrade from 7.1.2 to 7.2.0
+
+### 🎬 XSSPlugin and iframe embeds
+
+With `html: true` and the default `XSSPlugin` allowlist, the plugin now escapes `<iframe>` as text. This allowlist change does not affect applications that use the default `html: false`, do not register `XSSPlugin`, or provide a custom `xss` callback.
+
+If you don't need embedded playback, replace `<iframe>` tags with Markdown links. To keep video embeds in fully trusted Markdown, see [🎬 Re-enable video embeds](https://imzbf.github.io/md-editor-v3/en-US/demo#%F0%9F%8E%AC%20Re-enable%20video%20embeds). If you already use `extendedWhiteList.iframe`, explicitly list all required attributes, such as `src`, `width`, and `height`. The plugin no longer inherits them from the built-in allowlist.
+
+If you must keep embeds in untrusted content, restrict `src` to trusted origins, enforce a restrictive `sandbox`, limit the permissions granted by `allow`, and use `sanitize` to clean the entire HTML output.
+
+### 📊 ECharts rendering options
+
+The default `editorExtensions.echarts.sanitizeOption` now performs two additional checks:
+
+- The editor removes DataView `buttonColor` and `buttonTextColor` values that use a fallback such as `var(--accent, #123456)` or a `color-mix()` expression. Define the expression as a CSS variable in your application's stylesheet and reference it with `var(--dv-bg)` instead.
+- The editor rejects the entire chart configuration if a condition in the built-in `filter` or `echarts:filter` transform for `dataset` contains `reg`. Filter the data beforehand or use comparisons instead.
+
 ## 🧙🏼 Upgrade from 6.x to 7.x
 
 ### Events
