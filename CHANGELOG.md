@@ -1,5 +1,45 @@
 <!-- next-release -->
 
+## 7.2.0 (2026-12-19)
+
+### Fixed Bugs
+
+- make iframe embeds opt-in for XSSPlugin ([commit 4bfecf7](https://github.com/imzbf/md-editor-v3/commit/4bfecf77229a8cabf00aaba98cc428bfedf14ade))
+  - The built-in allowlist permitted unsandboxed frames from arbitrary
+  - origins. Remove the iframe entry and allow `md.use(XSSPlugin)`
+  - without an options object.
+  - **BREAKING CHANGE: With `html: true`, the default XSSPlugin configuration**
+  - now displays raw `<iframe>` tags as text. The default `html: false`
+  - setting and custom `xss` callbacks are unaffected.
+  - When upgrading from 7.1.2, replace embeds with Markdown links or list
+  - all required attributes in `extendedWhiteList.iframe`. Existing entries
+  - no longer inherit attributes such as `src`, `width`, and `height`.
+  - To keep embeds, the host application must restrict `src` to trusted
+  - origins, enforce a restrictive `sandbox`, and limit the permissions
+  - granted by `allow`.
+
+- harden ECharts rendering and extension loading ([commit ec72698](https://github.com/imzbf/md-editor-v3/commit/ec726981e61446ce4ba7ae32acbea3e0acb623d5))
+  - Validate DataView button colors and reject regex conditions in dataset filters.
+  - Prefer configured Prettier and Cropper instances and only remove resources
+  - managed by the editor. Split admonition types and titles on whitespace.
+  - Refs GHSA-vhm6-ppgr-wg8f
+
+### Others
+
+- docs(props): align JSDoc defaults and examples with editor behavior ([commit e994913](https://github.com/imzbf/md-editor-v3/commit/e994913f84cf53aa262add36c64e1a12d8ccae9c))
+  - Document how id takes precedence over the deprecated editorId and
+  - when the editor generates an ID. Clarify that Prettier is enabled
+  - by default and show a percentage example for inputBoxWidth.
+
+- docs(props): fix incorrect @default values in JSDoc ([commit ec7659c](https://github.com/imzbf/md-editor-v3/commit/ec7659c44e97188c39033bda76187af386e90f7d))
+  - - noPrettier: the default is false, not true
+  - - inputBoxWidth: add the missing closing quote
+  - - id: the default is a generated id, not 'md-editor-v3'
+
+**Full Changelog**: [v7.1.2...v7.2.0](https://github.com/imzbf/md-editor-v3/compare/v7.1.2...v7.2.0)
+
+---
+
 ## 7.1.2 (2026-11-27)
 
 ### Fixed Bugs
