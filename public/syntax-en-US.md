@@ -355,6 +355,8 @@ For more usage: [https://mermaid.js.org/syntax/flowchart.html](https://mermaid.j
 
 ## 🙈 Alert
 
+The first word after `!!!` on the opening line sets the alert type. Use spaces or tabs to separate the type from the optional title.
+
 !!! note Supported Types
 
 note、abstract、info、tip、success、question、warning、failure、danger、bug、example、quote、hint、caution、error、attention
@@ -381,7 +383,11 @@ Starting with v7.x, the default parser uses `JSON5.parse` and requires a top-lev
 
 ECharts fences support backticks or tildes (for example, `~~~echarts`) and can be nested in lists or blockquotes. Charts initialize only after the fence is correctly closed.
 
-Default rendering protection sets tooltips to `richText`, so HTML formatters appear as text. It also escapes data-view labels and restricts chart link protocols, including in `baseOption`, timeline, and media options. `parseOption` only controls parsing; replacing it keeps rendering protection enabled. Override `editorExtensions.echarts.sanitizeOption` only for fully trusted documents. See [ECharts configuration and rendering protection](https://imzbf.github.io/md-editor-v3/en-US/api#%F0%9F%A5%A0%20editorExtensions).
+Default rendering protection sets tooltips to `richText`, so HTML formatters appear as text. It also escapes data-view labels and restricts chart link protocols, including in `baseOption`, timeline, and media options.
+
+In the data view, `buttonColor` and `buttonTextColor` accept common color formats such as hex, `rgb()`, and `hsl()`, as well as `var(--name)` without a fallback value. Conditions in the built-in `filter` transform for `dataset` cannot use `reg`.
+
+`parseOption` only controls parsing; replacing it keeps rendering protection enabled. Override `editorExtensions.echarts.sanitizeOption` only for fully trusted documents. See [ECharts configuration and rendering protection](https://imzbf.github.io/md-editor-v3/en-US/api#%F0%9F%A5%A0%20editorExtensions).
 
 ```echarts
 {
