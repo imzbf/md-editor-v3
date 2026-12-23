@@ -376,7 +376,8 @@ const getSelectedInfo = (
   } else if (options.wholeLine) {
     // 获取起始和结束位置所在的完整行
     const startLine = state.doc.lineAt(selection.from);
-    const endLine = state.doc.lineAt(selection.to);
+    // 选区不包含结束位置，选到下一行行首时不应修改该行
+    const endLine = state.doc.lineAt(selection.to - 1);
 
     // 提取完整的行文本（从 startLine 开始，到 endLine 结束）
     return [
