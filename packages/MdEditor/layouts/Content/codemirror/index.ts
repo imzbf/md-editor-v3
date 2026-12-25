@@ -100,68 +100,39 @@ export default class CodeMirrorUt {
       ..._options
     };
 
-    try {
-      if (options.replaceAll) {
-        this.setValue(text);
+    const { state } = this.view;
+    const insert = state.toText(text);
+    const from = options.replaceAll ? 0 : options.replaceStart;
+    const to = options.replaceAll ? state.doc.length : options.replaceEnd;
+    const spec =
+      from === -1 ? state.replaceSelection(insert) : { changes: { from, to, insert } };
 
-        // 全部替换直接对比文本大小
-        if (text.length > this.maxLength) {
-          throw new Error('The input text is too long');
-        }
-
-        return;
-      }
-
-      // 局部替换时，模拟替换后对比大小
-      if (
-        this.view.state.doc.length - this.getSelectedText().length + text.length >
-        this.maxLength
-      ) {
-        throw new Error('The input text is too long');
-      }
-
-      const { from } = this.view.state.selection.main;
-
-      // 未选中时替换整行
-      if (options.replaceStart !== -1) {
-        this.view.dispatch({
-          changes: {
-            from: options.replaceStart,
-            to: options.replaceEnd,
-            insert: text
-          }
-        });
-      } else {
-        this.view.dispatch(this.view.state.replaceSelection(text));
-      }
-
-      if (options.select) {
-        this.view.dispatch({
-          selection: {
-            anchor:
-              options.replaceStart === -1
-                ? from + options.deviationStart
-                : options.replaceStart + options.deviationStart,
-            head:
-              options.replaceStart === -1
-                ? from + text.length + options.deviationEnd
-                : options.replaceStart + text.length + options.deviationEnd
-          }
-        });
-      }
-
-      this.view.focus();
-    } catch (e: any) {
-      if (e.message === 'The input text is too long') {
-        bus.emit(editorId, ERROR_CATCHER, {
-          name: 'overlength',
-          message: e.message,
-          data: text
-        });
-      } else {
-        throw e;
-      }
+    // 整行操作的替换范围可能与选区不同，按实际写入的变更校验长度。
+    const changes = state.changes(spec.changes);
+    if (changes.newLength > this.maxLength) {
+      bus.emit(editorId, ERROR_CATCHER, {
+        name: 'overlength',
+        message: 'The input text is too long',
+        data: text
+      });
+      return;
     }
+
+    this.view.dispatch({ ...spec, changes });
+    if (options.replaceAll) return;
+
+    // 单独更新选区，避免连续的格式化操作合并为一次撤销。
+    if (options.select) {
+      const start = from === -1 ? changes.mapPos(state.selection.main.from) : from;
+      this.view.dispatch({
+        selection: {
+          anchor: start + options.deviationStart,
+          head: start + insert.length + options.deviationEnd
+        }
+      });
+    }
+
+    this.view.focus();
   }
 
   constructor(view: EditorView) {
