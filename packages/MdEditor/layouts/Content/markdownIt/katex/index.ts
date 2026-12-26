@@ -42,6 +42,31 @@ const delimiters = {
   ]
 };
 
+// 查找未转义的结束符
+const findClose = (src: string, close: string, start: number) => {
+  let match = start;
+
+  while ((match = src.indexOf(close, match)) !== -1) {
+    // 检查结束符前的反斜杠数量
+    let backslashCount = 0;
+    let pos = match - 1;
+
+    while (pos >= 0 && src[pos] === '\\') {
+      backslashCount++;
+      pos--;
+    }
+
+    // 偶数个反斜杠表示结束符未被转义
+    if (backslashCount % 2 === 0) {
+      break;
+    }
+
+    match += close.length;
+  }
+
+  return match;
+};
+
 const create_math_inline =
   (options: CreateOptions): ParserInline.RuleInline =>
   (state, silent) => {
@@ -53,26 +78,7 @@ const create_math_inline =
       }
 
       const start = state.pos + delim.open.length;
-      let match = start;
-
-      // 查找未转义的结束符
-      while ((match = state.src.indexOf(delim.close, match)) !== -1) {
-        // 检查结束符前的反斜杠数量
-        let backslashCount = 0;
-        let pos = match - 1;
-
-        while (pos >= 0 && state.src[pos] === '\\') {
-          backslashCount++;
-          pos--;
-        }
-
-        // 偶数个反斜杠表示结束符未被转义
-        if (backslashCount % 2 === 0) {
-          break;
-        }
-
-        match += delim.close.length;
-      }
+      const match = findClose(state.src, delim.close, start);
 
       // 未找到结束符
       if (match === -1) {
@@ -142,6 +148,15 @@ const create_math_block =
 
       if (!isSingleLineOpen && !isSingleLineBlock && !hasCloseOnSameLine) {
         continue;
+      }
+
+      // 行尾的结束符不属于开头的公式，例如 $$a$$ and $$b$$，交给行内规则处理
+      if (!isSingleLineOpen && !isSingleLineBlock) {
+        const firstClose = findClose(restOfLine, delim.close, 0);
+
+        if (firstClose !== -1 && firstClose < restOfLine.length - delim.close.length) {
+          continue;
+        }
       }
 
       if (silent) {
