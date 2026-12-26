@@ -15,7 +15,7 @@ const MermaidPlugin = (
   // 在 renderer 之前补齐 token 结构，使后续 core 插件能够读取并检查标签与属性。
   md.core.ruler.after('block', 'mermaid-token-attrs', (state) => {
     state.tokens.forEach((token, index) => {
-      if (token.type !== 'fence' || token.info !== 'mermaid') {
+      if (token.type !== 'fence' || token.info.trim() !== 'mermaid') {
         return;
       }
 
@@ -29,7 +29,7 @@ const MermaidPlugin = (
       if (token.map && token.level === 0) {
         const closeLine = token.map[1] - 1;
         const closeLineText = state.env.srcLines?.[closeLine]?.trim();
-        const isClosingFence = !!closeLineText?.startsWith('```');
+        const isClosingFence = !!closeLineText?.startsWith(token.markup);
 
         token.attrSet('data-closed', `${isClosingFence}`);
         token.attrSet('data-line', String(token.map[0]));
@@ -41,7 +41,7 @@ const MermaidPlugin = (
   md.renderer.rules.fence = (tokens, idx, ops, env, slf) => {
     const token = tokens[idx];
     const code = token.content.trim();
-    if (token.info === 'mermaid') {
+    if (token.info.trim() === 'mermaid') {
       // 仅复用当前预览、代码块与策略版本的已清洗结果；首次渲染和未闭合代码块
       // 仍输出转义源码。这样 HTML 导出也能继续包含缓存中的图表。
       const cached =
