@@ -84,7 +84,8 @@ const usePasteUpload = (
       e.preventDefault();
       return;
     } else if (templateIn) {
-      const matchArr = targetValue.match(/(?<=!\[.*\]\()([^)\s]+)(?=\s?["']?.*["']?\))/g);
+      const urlRegexp = /(?<=!\[.*\]\()([^)\s]+)(?=\s?["']?.*["']?\))/g;
+      const matchArr = targetValue.match(urlRegexp);
 
       if (matchArr) {
         // transformImgUrl 同时支持同步值和 Promise，先归一化后再统一替换所有链接。
@@ -94,11 +95,9 @@ const usePasteUpload = (
           })
         )
           .then((newUrls) => {
-            imgInsert(
-              newUrls.reduce((prev, curr, index) => {
-                return prev.replace(matchArr[index], curr);
-              }, targetValue)
-            );
+            // 按匹配位置替换，避免相同链接重复转换或误改描述等其他文本。
+            let index = 0;
+            imgInsert(targetValue.replace(urlRegexp, () => newUrls[index++]));
           })
           .catch((err) => {
             console.error(err);
