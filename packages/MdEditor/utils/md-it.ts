@@ -1,5 +1,20 @@
 import type { Renderer, Token } from 'markdown-it';
 
+/** 围栏行不计入正文。用解析器的行范围判断闭合，兼容引用、列表和更长的结束标记。 */
+export const isClosedFence = (token: Token, sourceLines: string[]) => {
+  if (!token.map) return false;
+
+  const [start, end] = token.map;
+  const contentLines = token.content
+    ? token.content.split('\n').length - Number(token.content.endsWith('\n'))
+    : 0;
+  // 未闭合时末行可能在去除缩进后变为空串，还需确认原文以围栏标记结束。
+  return (
+    end - start === contentLines + 2 &&
+    !!sourceLines[end - 1]?.trimEnd().endsWith(token.markup)
+  );
+};
+
 /** 将纯文本安全地放入 HTML 内容或带引号的属性中。 */
 export const escapeHtml = (value: string) => {
   return value

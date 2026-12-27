@@ -42,28 +42,19 @@ const delimiters = {
   ]
 };
 
-// 查找未转义的结束符
+// 奇数个连续反斜杠会转义紧随其后的结束符。
+const isEscaped = (src: string, pos: number) => {
+  let start = pos;
+  while (start > 0 && src[start - 1] === '\\') start--;
+  return (pos - start) % 2 === 1;
+};
+
 const findClose = (src: string, close: string, start: number) => {
-  let match = start;
-
-  while ((match = src.indexOf(close, match)) !== -1) {
-    // 检查结束符前的反斜杠数量
-    let backslashCount = 0;
-    let pos = match - 1;
-
-    while (pos >= 0 && src[pos] === '\\') {
-      backslashCount++;
-      pos--;
-    }
-
-    // 偶数个反斜杠表示结束符未被转义
-    if (backslashCount % 2 === 0) {
-      break;
-    }
-
-    match += close.length;
+  let match = src.indexOf(close, start);
+  while (match !== -1 && isEscaped(src, match)) {
+    // 转义的美元符号后可以立即跟 $$，两个候选结束符会重叠。
+    match = src.indexOf(close, match + 1);
   }
-
   return match;
 };
 
@@ -141,40 +132,29 @@ const create_math_block =
       const openEnd = contentStart + delim.open.length;
       const restOfLine = state.src.slice(openEnd, max).trim();
 
-      // 块级公式要求：开始符号单独占一行，或开始/结束在同一行
-      const isSingleLineOpen = restOfLine === '';
-      const isSingleLineBlock = restOfLine === delim.close;
-      const hasCloseOnSameLine = restOfLine.endsWith(delim.close);
-
-      if (!isSingleLineOpen && !isSingleLineBlock && !hasCloseOnSameLine) {
+      // 单行块的第一个未转义结束符必须位于行尾。$$a$$ and $$b$$ 交给行内规则。
+      if (
+        restOfLine &&
+        (!restOfLine.endsWith(delim.close) ||
+          findClose(restOfLine, delim.close, 0) !==
+            restOfLine.length - delim.close.length)
+      ) {
         continue;
-      }
-
-      // 行尾的结束符不属于开头的公式，例如 $$a$$ and $$b$$，交给行内规则处理
-      if (!isSingleLineOpen && !isSingleLineBlock) {
-        const firstClose = findClose(restOfLine, delim.close, 0);
-
-        if (firstClose !== -1 && firstClose < restOfLine.length - delim.close.length) {
-          continue;
-        }
       }
 
       if (silent) {
         return true;
       }
 
-      // 情况1: 空块 \[\]
-      if (isSingleLineBlock) {
-        return createMathToken('', start + 1, delim.open);
+      if (restOfLine) {
+        return createMathToken(
+          restOfLine.slice(0, -delim.close.length),
+          start + 1,
+          delim.open
+        );
       }
 
-      // 情况2: 单行块 \[ content \]
-      if (!isSingleLineOpen && hasCloseOnSameLine) {
-        const content = restOfLine.slice(0, -delim.close.length);
-        return createMathToken(content, start + 1, delim.open);
-      }
-
-      // 情况3: 多行块
+      // 开始符号单独占一行时，继续查找多行公式的结束符。
       let next = start + 1;
       let found = false;
       let lastLine = '';
@@ -187,11 +167,10 @@ const create_math_block =
           break;
         }
 
-        const lineContent = state.src.slice(linePos, lineMax);
-
-        if (lineContent.trim().endsWith(delim.close)) {
-          const lastPos = state.src.slice(0, lineMax).lastIndexOf(delim.close);
-          lastLine = state.src.slice(linePos, lastPos);
+        const lineContent = state.src.slice(linePos, lineMax).trimEnd();
+        const lastPos = lineContent.length - delim.close.length;
+        if (lineContent.endsWith(delim.close) && !isEscaped(lineContent, lastPos)) {
+          lastLine = lineContent.slice(0, lastPos);
           found = true;
           break;
         }

@@ -48,6 +48,7 @@ import {
 } from '~/type';
 import { directive2flag } from '~/utils/content-help';
 import bus from '~/utils/event-bus';
+import { imagePasteTracker } from '~/utils/pasted-images';
 import type { ReplacePayload } from '~/utils/replace';
 
 // 禁用掉>=6.28.0的实验性功能
@@ -205,6 +206,10 @@ const useCodeMirror = (props: ContentProps) => {
           }
         }
       })
+    },
+    {
+      type: 'imagePasteTracker',
+      extension: imagePasteTracker
     },
     {
       type: 'domEventHandlers',
@@ -423,6 +428,8 @@ const useCodeMirror = (props: ContentProps) => {
     () => {
       // 只有不是输入的时候才手动设置编辑区的内容
       if (codeMirrorUt.value?.getValue() !== props.modelValue) {
+        // 外部整体替换文档时，旧文档的粘贴结果不应写入新文档。
+        codeMirrorUt.value?.view.plugin(imagePasteTracker)?.pending.clear();
         codeMirrorUt.value?.setValue(props.modelValue);
       }
     }

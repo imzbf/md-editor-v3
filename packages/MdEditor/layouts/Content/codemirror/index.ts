@@ -81,9 +81,16 @@ export default class CodeMirrorUt {
    * 使用新的内容替换选中的内容
    *
    * @param text 待替换内容
-   * @param options 替换后是否选中
+   * @param _options 替换与选区设置
+   * @param editorId 用于发送超长提示的编辑器标识
+   * @param pasteSelection 异步粘贴开始时的选区，已映射到当前文档
    */
-  replaceSelectedText(text: string, _options: any, editorId: string) {
+  replaceSelectedText(
+    text: string,
+    _options: any,
+    editorId: string,
+    pasteSelection?: EditorSelection
+  ) {
     const options = {
       // 是否选中
       select: true,
@@ -104,8 +111,14 @@ export default class CodeMirrorUt {
     const insert = state.toText(text);
     const from = options.replaceAll ? 0 : options.replaceStart;
     const to = options.replaceAll ? state.doc.length : options.replaceEnd;
-    const spec =
-      from === -1 ? state.replaceSelection(insert) : { changes: { from, to, insert } };
+    // 等待图片转换时用户可能已移走光标或焦点，只写入原位置，保留当前选区。
+    const keepSelection =
+      pasteSelection && (!this.view.hasFocus || !pasteSelection.eq(state.selection));
+    const spec = keepSelection
+      ? { changes: pasteSelection.ranges.map(({ from, to }) => ({ from, to, insert })) }
+      : from === -1
+        ? state.replaceSelection(insert)
+        : { changes: { from, to, insert } };
 
     // 整行操作的替换范围可能与选区不同，按实际写入的变更校验长度。
     const changes = state.changes(spec.changes);
@@ -119,7 +132,7 @@ export default class CodeMirrorUt {
     }
 
     this.view.dispatch({ ...spec, changes });
-    if (options.replaceAll) return;
+    if (options.replaceAll || keepSelection) return;
 
     // 单独更新选区，避免连续的格式化操作合并为一次撤销。
     if (options.select) {
