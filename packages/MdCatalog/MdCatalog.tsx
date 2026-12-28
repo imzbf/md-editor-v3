@@ -164,11 +164,13 @@ const MdCatalog = defineComponent({
           return;
         }
 
-        const { text, level, line } = listItem;
+        const { text, level, line, currentToken, nextToken } = listItem;
         const item = {
           level,
           text,
           line,
+          currentToken,
+          nextToken,
           index: index + 1,
           active: activeItem.value === listItem
         };
