@@ -109,7 +109,7 @@ export default class CodeMirrorUt {
 
     // 整行操作的替换范围可能与选区不同，按实际写入的变更校验长度。
     const changes = state.changes(spec.changes);
-    if (changes.newLength > this.maxLength) {
+    if (changes.newLength > this.maxLength && changes.newLength >= changes.length) {
       bus.emit(editorId, ERROR_CATCHER, {
         name: 'overlength',
         message: 'The input text is too long',
@@ -215,7 +215,8 @@ export default class CodeMirrorUt {
     this.maxLength = ml;
     this.toggleMaxlength([
       EditorState.changeFilter.of((tr) => {
-        return tr.newDoc.length <= ml;
+        // 内容本身已超长时，仍允许删减
+        return tr.newDoc.length <= ml || tr.newDoc.length < tr.startState.doc.length;
       })
     ]);
   }
