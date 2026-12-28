@@ -145,7 +145,12 @@ const useCodeMirror = (props: ContentProps) => {
       }
 
       const { data } = e as any;
-      if (props.maxlength && props.modelValue.length + data.length > props.maxlength) {
+      // 删除、换行等输入事件的 data 为 null
+      if (
+        props.maxlength &&
+        data &&
+        props.modelValue.length + data.length > props.maxlength
+      ) {
         bus.emit(editorId, ERROR_CATCHER, {
           name: 'overlength',
           message: 'The input text is too long',
@@ -449,9 +454,8 @@ const useCodeMirror = (props: ContentProps) => {
   watch(
     () => props.maxlength,
     () => {
-      if (props.maxlength) {
-        codeMirrorUt.value?.setMaxLength(props.maxlength);
-      }
+      // 移除限制时恢复为不限制
+      codeMirrorUt.value?.setMaxLength(props.maxlength ?? Number.MAX_SAFE_INTEGER);
     }
   );
 
