@@ -109,7 +109,7 @@ const CatalogLink = defineComponent({
               {props.tocItem.children.map((item) => (
                 <CatalogLink
                   mdHeadingId={props.mdHeadingId}
-                  key={`${props.tocItem.text}-link-${item.level}-${item.text}`}
+                  key={`${props.tocItem.text}-link-${item.index}-${item.level}-${item.text}`}
                   tocItem={item}
                   onActive={props.onActive}
                   onClick={props.onClick}
