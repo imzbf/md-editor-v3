@@ -3,6 +3,7 @@ import {
   reactive,
   watch,
   computed,
+  onBeforeMount,
   onMounted,
   provide,
   ref,
@@ -73,7 +74,8 @@ export const useOnSave = (
     }
   );
 
-  onMounted(() => {
+  // 子组件挂载时就会触发首次编译完成事件，早于当前组件的 onMounted
+  onBeforeMount(() => {
     bus.on(editorId, {
       name: BUILD_FINISHED,
       callback(html: string) {
@@ -81,7 +83,9 @@ export const useOnSave = (
         state.html = html;
       }
     });
+  });
 
+  onMounted(() => {
     // 注册保存事件
     bus.on(editorId, {
       name: ON_SAVE,
