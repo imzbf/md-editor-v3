@@ -384,7 +384,7 @@ const MdCatalog = defineComponent({
                   <CatalogLink
                     mdHeadingId={props.mdHeadingId}
                     tocItem={item}
-                    key={`link-${item.level}-${item.text}`}
+                    key={`link-${item.index}-${item.level}-${item.text}`}
                     onActive={onActive}
                     onClick={handleCatalogClick}
                     scrollElementOffsetTop={props.scrollElementOffsetTop}
