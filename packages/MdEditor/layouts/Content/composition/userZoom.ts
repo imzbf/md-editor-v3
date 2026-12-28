@@ -10,8 +10,9 @@ import { ContentPreviewProps } from '../ContentPreview';
  *
  * @param props 基础属性
  * @param html 编译后的html
+ * @param key 预览节点的key，变化时节点会重建
  */
-const userZoom = (props: ContentPreviewProps, html: Ref<string>) => {
+const userZoom = (props: ContentPreviewProps, html: Ref<string>, key: Ref<string>) => {
   const editorId = inject('editorId') as string;
   const setting = inject('setting') as ComputedRef<SettingType>;
 
@@ -38,7 +39,7 @@ const userZoom = (props: ContentPreviewProps, html: Ref<string>) => {
     }
   });
 
-  watch([html, () => setting.value.preview], async () => {
+  watch([html, key, () => setting.value.preview], async () => {
     if (!noImgZoomIn && setting.value.preview) {
       await zoomHander();
     }

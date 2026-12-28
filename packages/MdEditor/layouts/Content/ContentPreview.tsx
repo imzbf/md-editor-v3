@@ -32,9 +32,9 @@ const ContentPreview = defineComponent({
     // 复制代码
     useCopyCode(props, html, key);
     // 图片点击放大
-    userZoom(props, html);
+    userZoom(props, html, key);
     // 任务状态
-    useTaskState(props, html);
+    useTaskState(props, html, key);
     // 标准的重新渲染事件，能够正确获取到html
     useRemount(props, html, key);
 

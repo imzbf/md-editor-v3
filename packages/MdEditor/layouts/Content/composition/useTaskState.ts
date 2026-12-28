@@ -1,6 +1,7 @@
-import { inject, nextTick, onBeforeUnmount, Ref, watch } from 'vue';
+import { ComputedRef, inject, nextTick, onBeforeUnmount, Ref, watch } from 'vue';
 import { ContentPreviewProps } from '../ContentPreview';
 import { TASK_STATE_CHANGED } from '~/static/event-name';
+import { SettingType } from '~/type';
 import bus from '~/utils/event-bus';
 
 const template = {
@@ -14,9 +15,14 @@ const template = {
   }
 };
 
-export const useTaskState = (props: ContentPreviewProps, html: Ref<string>) => {
+export const useTaskState = (
+  props: ContentPreviewProps,
+  html: Ref<string>,
+  key: Ref<string>
+) => {
   const editorId = inject('editorId') as string;
   const rootRef = inject('rootRef') as Ref<HTMLDivElement>;
+  const setting = inject('setting') as ComputedRef<SettingType>;
 
   let removeListener = () => {};
 
@@ -76,8 +82,9 @@ export const useTaskState = (props: ContentPreviewProps, html: Ref<string>) => {
     removeListener();
   });
 
+  // 重新渲染或切换预览时节点会重建，需要重新绑定
   watch(
-    [html],
+    [html, key, () => setting.value.preview],
     () => {
       removeListener();
       void nextTick(addListener);
