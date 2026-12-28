@@ -168,9 +168,6 @@ const scrollAuto = (pEle: HTMLElement, cEle: HTMLElement, codeMirrorUt: CodeMirr
       return false;
     }
 
-    // 加把锁，当前滚动结束后再减掉。
-    pLock++;
-
     const { scrollDOM } = view;
 
     let cElePaddingTop = getComputedStyleNum(cEle, 'padding-block-start');
@@ -185,6 +182,9 @@ const scrollAuto = (pEle: HTMLElement, cEle: HTMLElement, codeMirrorUt: CodeMirr
       // 复制更大的文本时，blockData未更新
       return false;
     }
+
+    // 加把锁，当前滚动结束后再减掉。
+    pLock++;
 
     let scale = 1;
 
