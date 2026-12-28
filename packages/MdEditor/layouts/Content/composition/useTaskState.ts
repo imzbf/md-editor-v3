@@ -51,7 +51,13 @@ export const useTaskState = (props: ContentPreviewProps, html: Ref<string>) => {
         lines[Number(lineNumber)] = targetValue;
         props.onChange(lines.join('\n'));
       } else {
-        bus.emit(editorId, TASK_STATE_CHANGED, lineNumber + 1, targetValue);
+        // 编辑器会把残留的 \r 当作换行
+        bus.emit(
+          editorId,
+          TASK_STATE_CHANGED,
+          lineNumber + 1,
+          targetValue.replace(/\r$/, '')
+        );
       }
     };
 
