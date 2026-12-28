@@ -296,8 +296,9 @@ const handleImage = (params: any, codeMirrorUt: CodeMirrorUt) => {
         title = ''
       } = typeof _url === 'object' ? _url : { url: _url };
 
-      // ![alt](url 'title')
-      return pVal + `![${alt}](${url}${title ? " '" + title + "'" : ''})\n`;
+      // ![alt](url 'title')，标题中的单引号和反斜杠需要转义
+      const _title = title ? ` '${title.replace(/['\\]/g, '\\$&')}'` : '';
+      return pVal + `![${alt}](${url}${_title})\n`;
     }, '');
   } else {
     text = `![${desc}](${url})\n`;
