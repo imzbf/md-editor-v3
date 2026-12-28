@@ -30,7 +30,8 @@ const HeadingPlugin = (md: markdownit, options: HeadingPluginOps) => {
       nextToken: tokens[idx + 1]
     });
 
-    if (token.map && token.level === 0) {
+    // 嵌套的标题也在目录中，同样需要 id
+    if (token.map) {
       token.attrSet(
         'id',
         options.mdHeadingId({
