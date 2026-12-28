@@ -282,11 +282,18 @@ const useMarkdownIt = (props: ContentPreviewProps, previewOnly: boolean) => {
   const markHtml = () => {
     // 清理历史标题
     headsRef.value = [];
-    html.value = props.sanitize(
+    const nextHtml = props.sanitize(
       md.render(props.modelValue, {
         srcLines: props.modelValue.split('\n')
       })
     );
+
+    if (nextHtml === html.value) {
+      // html 未变化时不会触发下方的监听，仍需通知等待编译结果的保存事件
+      bus.emit(editorId, BUILD_FINISHED, nextHtml);
+    } else {
+      html.value = nextHtml;
+    }
   };
 
   const needReRender = computed<boolean>(() => {

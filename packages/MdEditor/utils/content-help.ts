@@ -233,12 +233,16 @@ const handleMultiLine = (type: string, codeMirrorUt: CodeMirrorUt) => {
  * 处理代码块
  */
 const handleCodeBlock = (params: any, codeMirrorUt: CodeMirrorUt) => {
-  const [text, replaceStart, replaceEnd] = getSelectedInfo(codeMirrorUt);
+  const { from, to } = codeMirrorUt.view.state.selection.main;
+  // 粘贴代码时只替换选区，不能覆盖光标所在行；换行符与编辑器保持一致，否则选区会偏移
+  const [text, replaceStart, replaceEnd] = params.text
+    ? [params.text.replace(/\r\n?/g, '\n'), from, to]
+    : getSelectedInfo(codeMirrorUt);
 
   // 代码的类型
   const mode = params.mode || 'language';
   // 插入的内容
-  const _text = `\n\`\`\`${mode}\n${params.text || text || ''}\n\`\`\`\n`;
+  const _text = `\n\`\`\`${mode}\n${text || ''}\n\`\`\`\n`;
   return {
     text: _text,
     options: {
