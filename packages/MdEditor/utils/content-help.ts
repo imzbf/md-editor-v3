@@ -280,39 +280,30 @@ const handleMermaid = (type: string) => {
  * 处理图片插入
  */
 const handleImage = (params: any, codeMirrorUt: CodeMirrorUt) => {
-  const selectedText = codeMirrorUt.getSelectedText();
-
-  const { desc = selectedText, url = '', urls } = params;
-  let text = '';
-
-  const urlIsEmpty =
-    url === '' && (!urls || (urls instanceof Array && urls.length === 0));
-
-  if (urls instanceof Array) {
-    text = (urls as UploadImgCallBackParam).reduce<string>((pVal, _url) => {
-      const {
-        url = '',
-        alt = '',
-        title = ''
-      } = typeof _url === 'object' ? _url : { url: _url };
-
-      // ![alt](url 'title')，标题中的单引号和反斜杠需要转义
-      const _title = title ? ` '${title.replace(/['\\]/g, '\\$&')}'` : '';
-      return pVal + `![${alt}](${url}${_title})\n`;
-    }, '');
-  } else {
-    text = `![${desc}](${url})\n`;
-  }
+  const { desc = codeMirrorUt.getSelectedText(), url = '' } = params;
+  const text = `![${desc}](${url})\n`;
 
   return {
     text,
     options: {
       select: url === '',
-      deviationStart: urlIsEmpty ? text.length - url.length - 2 : text.length,
-      deviationEnd: urlIsEmpty ? -2 : 0
+      deviationStart: text.length - 2,
+      deviationEnd: -2
     }
   };
 };
+
+/** 上传返回空数组或空地址时不生成图片，也不走空模板的光标定位。 */
+export const uploadedImagesMarkdown = (urls: UploadImgCallBackParam) =>
+  (Array.isArray(urls) ? urls : []).reduce<string>((text, item) => {
+    if (!item) return text;
+    const { url, alt = '', title = '' } = typeof item === 'string' ? { url: item } : item;
+    if (!url?.trim()) return text;
+
+    // ![alt](url 'title')，避免引号、反斜杠或实体截断图片标题。
+    const suffix = title ? ` '${title.replace(/['\\&]/g, '\\$&')}'` : '';
+    return text + `![${alt}](${url}${suffix})\n`;
+  }, '');
 
 /**
  * 处理表格插入

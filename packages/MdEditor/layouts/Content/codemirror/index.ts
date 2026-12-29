@@ -7,6 +7,7 @@ import {
   EditorSelection
 } from '@codemirror/state';
 import { EditorView, placeholder } from '@codemirror/view';
+import { syncValue, canChangeLength, resetInputHistory } from './input';
 import { ERROR_CATCHER } from '~/static/event-name';
 import { FocusOption } from '~/type';
 import bus from '~/utils/event-bus';
@@ -31,7 +32,7 @@ const toggleWith = (view: EditorView) => {
 export default class CodeMirrorUt {
   view: EditorView;
 
-  maxLength = Number.MAX_SAFE_INTEGER;
+  private getMaxLength: () => number | undefined;
 
   // 切换tabSize的执行方法。切换时，Compartment实例需要相同
   private toggleTabSize: (extension: Extension) => boolean;
@@ -46,27 +47,27 @@ export default class CodeMirrorUt {
 
   toggleReadOnly: (extensions: Extension[]) => void;
 
-  toggleMaxlength: (extensions: Extension[]) => void;
-
   getValue() {
     return this.view.state.doc.toString();
   }
 
-  /**
-   * 设置内容
-   *
-   * @param insert 待插入内容
-   * @param from 插入开始位置
-   * @param to 插入结束位置
-   */
-  setValue(insert: string, from = 0, to = this.view.state.doc.length) {
-    this.view.dispatch({
-      changes: {
-        from,
-        to,
-        insert
+  setValue(insert: string, historyComp: Compartment) {
+    const { view } = this;
+    const composing = view.compositionStarted;
+    if (composing) {
+      // 旧选区留在编辑区内时，Chrome 收到迟到的候选词仍会重新聚焦并写入新稿。
+      view.contentDOM.blur();
+      const selection = view.contentDOM.ownerDocument.getSelection();
+      if (selection && view.contentDOM.contains(selection.anchorNode)) {
+        selection.removeAllRanges();
       }
-    });
+    }
+    const changes = view.state.changes({ from: 0, to: view.state.doc.length, insert });
+    view.dispatch({ changes, annotations: syncValue.of(true) });
+    // 保留普通回填的撤销语义，避免撤销到未确认的候选串或此前无法载入的旧稿。
+    if (composing || !canChangeLength(changes, this.getMaxLength())) {
+      resetInputHistory(view, historyComp);
+    }
   }
 
   /**
@@ -112,8 +113,7 @@ export default class CodeMirrorUt {
     const from = options.replaceAll ? 0 : options.replaceStart;
     const to = options.replaceAll ? state.doc.length : options.replaceEnd;
     // 等待图片转换时用户可能已移走光标或焦点，只写入原位置，保留当前选区。
-    const keepSelection =
-      pasteSelection && (!this.view.hasFocus || !pasteSelection.eq(state.selection));
+    const keepSelection = pasteSelection && !pasteSelection.eq(state.selection);
     const spec = keepSelection
       ? { changes: pasteSelection.ranges.map(({ from, to }) => ({ from, to, insert })) }
       : from === -1
@@ -122,7 +122,7 @@ export default class CodeMirrorUt {
 
     // 整行操作的替换范围可能与选区不同，按实际写入的变更校验长度。
     const changes = state.changes(spec.changes);
-    if (changes.newLength > this.maxLength && changes.newLength >= changes.length) {
+    if (!canChangeLength(changes, this.getMaxLength())) {
       bus.emit(editorId, ERROR_CATCHER, {
         name: 'overlength',
         message: 'The input text is too long',
@@ -145,10 +145,12 @@ export default class CodeMirrorUt {
       });
     }
 
-    this.view.focus();
+    // 异步回调完成时，用户可能正在其他输入框中编辑。
+    if (!pasteSelection) this.view.focus();
   }
 
-  constructor(view: EditorView) {
+  constructor(view: EditorView, getMaxLength: () => number | undefined) {
+    this.getMaxLength = getMaxLength;
     this.view = view;
 
     this.toggleTabSize = toggleWith(this.view);
@@ -156,7 +158,6 @@ export default class CodeMirrorUt {
     this.setExtensions = toggleWith(this.view);
     this.toggleDisabled = toggleWith(this.view);
     this.toggleReadOnly = toggleWith(this.view);
-    this.toggleMaxlength = toggleWith(this.view);
   }
 
   /**
@@ -222,15 +223,5 @@ export default class CodeMirrorUt {
 
   setReadOnly(r: boolean) {
     this.toggleReadOnly([EditorState.readOnly.of(r)]);
-  }
-
-  setMaxLength(ml: number) {
-    this.maxLength = ml;
-    this.toggleMaxlength([
-      EditorState.changeFilter.of((tr) => {
-        // 内容本身已超长时，仍允许删减
-        return tr.newDoc.length <= ml || tr.newDoc.length < tr.startState.doc.length;
-      })
-    ]);
   }
 }

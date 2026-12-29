@@ -1,4 +1,11 @@
-import { computed, defineComponent, onBeforeUnmount, reactive, ref } from 'vue';
+import {
+  computed,
+  defineComponent,
+  getCurrentInstance,
+  onBeforeUnmount,
+  reactive,
+  ref
+} from 'vue';
 import {
   useOnSave,
   useProvide,
@@ -15,7 +22,7 @@ import { prefix } from '~/config';
 import Content from '~/layouts/Content';
 import Footer from '~/layouts/Footer';
 import ToolBar from '~/layouts/Toolbar';
-import { EditorContext, HeadList } from '~/type';
+import { EditorContext, HeadList, UploadImgEvent } from '~/type';
 import bus from '~/utils/event-bus';
 
 import { getSlot } from '~/utils/vue-tsx';
@@ -40,7 +47,7 @@ const Editor = defineComponent({
     const editorId = useEditorId(props);
 
     // 部分配置重构
-    const [setting, updateSetting] = useConfig(props, ctx, { editorId });
+    const [setting, updateSetting] = useConfig(props);
     // 目录状态
     const catalogVisible = useCatalog(props, { editorId });
     // 快捷键监听
@@ -94,6 +101,18 @@ const Editor = defineComponent({
     const handleGetCatalog = (list: HeadList[]) => {
       props.onGetCatalog?.(list);
       ctx.emit('onGetCatalog', list);
+    };
+
+    const instance = getCurrentInstance();
+    const handleUploadImg: UploadImgEvent = (files, callback) => {
+      if (props.onUploadImg) return props.onUploadImg(files, callback);
+      // 未绑定 @onUploadImg 时无人会回调，及时释放待上传的原始选区。
+      const listeners = instance?.vnode.props;
+      if (!listeners?.onOnUploadImg && !listeners?.onOnUploadImgOnce) {
+        callback([]);
+        return;
+      }
+      ctx.emit('onUploadImg', files, callback);
     };
 
     const handleBlur = (e: FocusEvent) => {
@@ -164,6 +183,7 @@ const Editor = defineComponent({
             // 区别v-model，它在compositionend之前不会触发
             updateModelValue={handleUpdateModelValue}
             onChange={handleChange}
+            onUploadImg={handleUploadImg}
             onHtmlChanged={handleHtmlChanged}
             onGetCatalog={handleGetCatalog}
             onBlur={handleBlur}

@@ -11,29 +11,39 @@ import { languages } from '@codemirror/language-data';
 import { Compartment, Extension } from '@codemirror/state';
 import { EditorView, keymap, drawSelection } from '@codemirror/view';
 import { throttle } from '@vavt/util';
-import { ref, onMounted, inject, ComputedRef, watch, shallowRef, VNode, Ref } from 'vue';
+import {
+  ref,
+  onBeforeUnmount,
+  onMounted,
+  inject,
+  ComputedRef,
+  watch,
+  shallowRef,
+  VNode,
+  Ref
+} from 'vue';
 
 import CodeMirrorUt from '../codemirror';
+import usePasteUpload from './usePasteUpload';
 import { useToolbarEffect } from './useToolbarEffect';
 import { createAutocompletion } from '../codemirror/autocompletion';
+import { createCommands } from '../codemirror/commands';
 import { createFloatingToolbar } from '../codemirror/floatingToolbar';
+import { createEditorInput, resetInputHistory } from '../codemirror/input';
+import { createTaskTracker } from '../codemirror/task';
+import { TextShortenerOptions, createTextShortener } from '../codemirror/textShortener';
 import { oneLight } from '../codemirror/themeLight';
 import { oneDark } from '../codemirror/themeOneDark';
 import { ContentProps } from '../props';
-import usePasteUpload from './usePasteUpload';
 // import useAttach from './useAttach';
-import { createCommands } from '../codemirror/commands';
-import { TextShortenerOptions, createTextShortener } from '../codemirror/textShortener';
 import { globalConfig } from '~/config';
 import {
   CTRL_SHIFT_Z,
   CTRL_Z,
-  ERROR_CATCHER,
   EVENT_LISTENER,
   GET_EDITOR_VIEW,
   REPLACE,
-  SEND_EDITOR_VIEW,
-  TASK_STATE_CHANGED
+  SEND_EDITOR_VIEW
 } from '~/static/event-name';
 import {
   Themes,
@@ -100,8 +110,7 @@ const useCodeMirror = (props: ContentProps) => {
   // 编辑器的实例不能用ref包裹，vue会处理内部属性
   // https://discuss.codemirror.net/t/invalid-child-in-posbefore-codemirror6/3371/5
   const codeMirrorUt = shallowRef<CodeMirrorUt>();
-  // 输入状态，取消拼字时的回调
-  const spelling = ref(false);
+  const getMaxLength = () => props.maxlength;
 
   const themeComp = new Compartment(),
     autocompletionComp = new Compartment(),
@@ -131,32 +140,9 @@ const useCodeMirror = (props: ContentProps) => {
     blur: props.onBlur,
     focus: props.onFocus,
     drop: props.onDrop,
-    compositionstart: () => {
-      spelling.value = true;
-    },
-    compositionend: (_e, view) => {
-      spelling.value = false;
-      // spelling状态调整后updateListener不能立刻获取到
-      // 所以需要手动触发一次onChange
-      props.updateModelValue(view.state.doc.toString());
-    },
     input: (e) => {
       if (props.onInput) {
         props.onInput(e);
-      }
-
-      const { data } = e as any;
-      // 删除、换行等输入事件的 data 为 null
-      if (
-        props.maxlength &&
-        data &&
-        props.modelValue.length + data.length > props.maxlength
-      ) {
-        bus.emit(editorId, ERROR_CATCHER, {
-          name: 'overlength',
-          message: 'The input text is too long',
-          data
-        });
       }
     }
   };
@@ -202,15 +188,17 @@ const useCodeMirror = (props: ContentProps) => {
     },
     {
       type: 'updateListener',
-      extension: EditorView.updateListener.of((update) => {
-        if (update.docChanged) {
-          props.onChange(update.state.doc.toString());
-
-          if (!spelling.value) {
-            props.updateModelValue(update.state.doc.toString());
-          }
-        }
-      })
+      extension: createEditorInput(
+        editorId,
+        historyComp,
+        getMaxLength,
+        (value) => props.onChange(value),
+        (value) => props.updateModelValue(value)
+      )
+    },
+    {
+      type: 'taskTracker',
+      extension: createTaskTracker(editorId, () => contentDisabled.value)
     },
     {
       type: 'imagePasteTracker',
@@ -284,16 +272,16 @@ const useCodeMirror = (props: ContentProps) => {
       extensions: getExtensions()
     });
 
-    const nc = new CodeMirrorUt(view);
+    const nc = new CodeMirrorUt(view, getMaxLength);
     codeMirrorUt.value = nc;
 
     setTimeout(() => {
+      if (codeMirrorUt.value !== nc) return;
       nc.setTabSize(tabWidth);
       nc.setDisabled(disabled.value);
       nc.setReadOnly(props.readonly!);
 
       if (props.placeholder) nc.setPlaceholder(props.placeholder);
-      if (typeof props.maxlength === 'number') nc.setMaxLength(props.maxlength);
       if (props.autofocus) view.focus();
     }, 0);
 
@@ -317,7 +305,8 @@ const useCodeMirror = (props: ContentProps) => {
       async callback({ direct, params = {}, source = 'interaction' }: ReplacePayload) {
         // 公开 API 与直接设置 modelValue 一样属于程序化更新，不受原生 disabled/readOnly 约束；
         // 工具栏、快捷键和异步上传等用户交互则在真正写入前再次校验当前状态。
-        const replaceDisabled = () => contentDisabled.value && source !== 'programmatic';
+        const replaceDisabled = () =>
+          !codeMirrorUt.value || (contentDisabled.value && source !== 'programmatic');
 
         if (replaceDisabled()) return;
 
@@ -383,20 +372,6 @@ const useCodeMirror = (props: ContentProps) => {
       })
     });
 
-    // 点击任务修改事件
-    bus.on(editorId, {
-      name: TASK_STATE_CHANGED,
-      callback: (lineNumber: number, value: string) => {
-        if (contentDisabled.value) return;
-
-        const line = view.state.doc.line(lineNumber);
-        // 应用交易到编辑器视图
-        view.dispatch(
-          view.state.update({ changes: { from: line.from, to: line.to, insert: value } })
-        );
-      }
-    });
-
     bus.on(editorId, {
       name: SEND_EDITOR_VIEW,
       callback() {
@@ -432,10 +407,11 @@ const useCodeMirror = (props: ContentProps) => {
     () => props.modelValue,
     () => {
       // 只有不是输入的时候才手动设置编辑区的内容
-      if (codeMirrorUt.value?.getValue() !== props.modelValue) {
+      const editor = codeMirrorUt.value;
+      if (editor && editor.getValue() !== props.modelValue.replace(/\r\n?/g, '\n')) {
         // 外部整体替换文档时，旧文档的粘贴结果不应写入新文档。
-        codeMirrorUt.value?.view.plugin(imagePasteTracker)?.pending.clear();
-        codeMirrorUt.value?.setValue(props.modelValue);
+        editor.view.plugin(imagePasteTracker)?.pending.clear();
+        editor.setValue(props.modelValue, historyComp);
       }
     }
   );
@@ -458,13 +434,11 @@ const useCodeMirror = (props: ContentProps) => {
     }
   );
 
-  watch(
-    () => props.maxlength,
-    () => {
-      // 移除限制时恢复为不限制
-      codeMirrorUt.value?.setMaxLength(props.maxlength ?? Number.MAX_SAFE_INTEGER);
-    }
-  );
+  onBeforeUnmount(() => {
+    // 销毁视图会同时释放粘贴跟踪插件，阻止旧文档的异步结果回写。
+    codeMirrorUt.value?.view.destroy();
+    codeMirrorUt.value = undefined;
+  });
 
   useToolbarEffect(() => {
     const _floatingToolbarExtension = userDefindeExtension.find(
@@ -492,9 +466,7 @@ const useCodeMirror = (props: ContentProps) => {
     inputWrapperRef,
     codeMirrorUt,
     resetHistory() {
-      codeMirrorUt.value?.view.dispatch({ effects: historyComp.reconfigure([]) });
-
-      codeMirrorUt.value?.view.dispatch({ effects: historyComp.reconfigure(history()) });
+      if (codeMirrorUt.value) resetInputHistory(codeMirrorUt.value.view, historyComp);
     }
   };
 };

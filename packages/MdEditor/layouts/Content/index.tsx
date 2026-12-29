@@ -1,12 +1,12 @@
 import { createSmoothScroll } from '@vavt/util';
 import { defineComponent, ref, inject, ComputedRef, computed } from 'vue';
+import { useAutoScroll, useCodeMirror, useFollowCatalog, useResize } from './composition';
+import ContentPreview from './ContentPreview';
+import { contentProps as props, ContentProps } from './props';
 import CustomScrollbar from '~/components/CustomScrollbar';
 import { prefix } from '~/config';
 import { FocusOption, SettingType, Themes } from '~/type';
 import MdCatalog from '~~/MdCatalog';
-import { useAutoScroll, useCodeMirror, useFollowCatalog, useResize } from './composition';
-import ContentPreview from './ContentPreview';
-import { contentProps as props, ContentProps } from './props';
 
 const smoothScroll = createSmoothScroll();
 
@@ -48,7 +48,7 @@ export default defineComponent({
         e.preventDefault();
         const view = codeMirrorUt.value?.view;
 
-        if (view) {
+        if (view && toc.line < view.state.doc.lines) {
           const line = view.state.doc.line(toc.line + 1);
 
           const top = view.lineBlockAt(line.from)?.top;

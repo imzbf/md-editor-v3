@@ -30,7 +30,7 @@ import MermaidPlugin from '../markdownIt/mermaid';
 import TaskListPlugin from '../markdownIt/task';
 import { globalConfig, prefix } from '~/config';
 import {
-  BUILD_FINISHED,
+  GET_SAVE_RENDERER,
   CATALOG_CHANGED,
   PUSH_CATALOG,
   RERENDER
@@ -235,13 +235,23 @@ const useMarkdownIt = (props: ContentPreviewProps, previewOnly: boolean) => {
   // 文章节点的key
   const key = ref(`_article-key_${randomId()}`);
 
-  const html = ref(
-    props.sanitize(
-      md.render(props.modelValue, {
-        srcLines: props.modelValue.split('\n')
-      })
-    )
-  );
+  const renderMarkdown = (source: string) => {
+    headsRef.value = [];
+    return props.sanitize(md.render(source, { srcLines: source.split('\n') }));
+  };
+
+  const html = ref(renderMarkdown(props.modelValue));
+  const renderedSource = ref(props.modelValue);
+
+  // 保存可以编译尚未展示的 Markdown，但不能改动当前预览及目录的状态。
+  const renderForSave = (source: string) => {
+    const previewHeads = headsRef.value;
+    try {
+      return renderMarkdown(source);
+    } finally {
+      headsRef.value = previewHeads;
+    }
+  };
 
   // 存储每次mermaid更新后，需要清除的绑定事件
   let clearZoomMermaidEvents = () => {};
@@ -264,8 +274,6 @@ const useMarkdownIt = (props: ContentPreviewProps, previewOnly: boolean) => {
   };
 
   const updatedTodo = () => {
-    // 触发异步的保存事件（html总是会比text后更新）
-    bus.emit(editorId, BUILD_FINISHED, html.value);
     props.onHtmlChanged(html.value);
     // 传递标题
     props.onGetCatalog(headsRef.value);
@@ -280,20 +288,8 @@ const useMarkdownIt = (props: ContentPreviewProps, previewOnly: boolean) => {
   };
 
   const markHtml = () => {
-    // 清理历史标题
-    headsRef.value = [];
-    const nextHtml = props.sanitize(
-      md.render(props.modelValue, {
-        srcLines: props.modelValue.split('\n')
-      })
-    );
-
-    if (nextHtml === html.value) {
-      // html 未变化时不会触发下方的监听，仍需通知等待编译结果的保存事件
-      bus.emit(editorId, BUILD_FINISHED, nextHtml);
-    } else {
-      html.value = nextHtml;
-    }
+    html.value = renderMarkdown(props.modelValue);
+    renderedSource.value = props.modelValue;
   };
 
   const needReRender = computed<boolean>(() => {
@@ -346,6 +342,17 @@ const useMarkdownIt = (props: ContentPreviewProps, previewOnly: boolean) => {
 
   onMounted(updatedTodo);
 
+  const provideSaveRenderer = (receive: (render: typeof renderForSave) => void) => {
+    receive(renderForSave);
+  };
+
+  onMounted(() => {
+    bus.on(editorId, {
+      name: GET_SAVE_RENDERER,
+      callback: provideSaveRenderer
+    });
+  });
+
   // 添加目录主动触发接收监听
   onMounted(() => {
     bus.on(editorId, {
@@ -367,11 +374,12 @@ const useMarkdownIt = (props: ContentPreviewProps, previewOnly: boolean) => {
   });
 
   onBeforeUnmount(() => {
+    bus.remove(editorId, GET_SAVE_RENDERER, provideSaveRenderer);
     clearZoomMermaidEvents();
     clearCopyMermaidEvents();
   });
 
-  return { html, key };
+  return { html, key, renderedSource };
 };
 
 export default useMarkdownIt;

@@ -3,7 +3,6 @@ import {
   reactive,
   watch,
   computed,
-  onBeforeMount,
   onMounted,
   provide,
   ref,
@@ -23,9 +22,8 @@ import {
   PREVIEW_CHANGED,
   HTML_PREVIEW_CHANGED,
   CATALOG_VISIBLE_CHANGED,
-  BUILD_FINISHED,
+  GET_SAVE_RENDERER,
   ERROR_CATCHER,
-  UPLOAD_IMAGE,
   RERENDER,
   EVENT_LISTENER,
   PREVIEW_ONLY_CHANGED
@@ -37,7 +35,6 @@ import {
   UpdateSetting,
   MdPreviewProps,
   FocusOption,
-  UploadImgCallBack,
   StaticTextDefaultValue,
   EditorProps,
   EditorContext
@@ -59,59 +56,31 @@ export const useOnSave = (
 ) => {
   const { editorId } = options;
 
-  const state = reactive({
-    // 是否已编译成html
-    buildFinished: false,
-    // 存储当前最新的html
-    html: ''
-  });
-
-  // 编辑后添加未编译完成标识
-  watch(
-    () => props.modelValue,
-    () => {
-      state.buildFinished = false;
-    }
-  );
-
-  // 子组件挂载时就会触发首次编译完成事件，早于当前组件的 onMounted
-  onBeforeMount(() => {
-    bus.on(editorId, {
-      name: BUILD_FINISHED,
-      callback(html: string) {
-        state.buildFinished = true;
-        state.html = html;
-      }
-    });
-  });
-
   onMounted(() => {
-    // 注册保存事件
     bus.on(editorId, {
       name: ON_SAVE,
       callback() {
-        const htmlPromise = new Promise<string>((rev) => {
-          if (state.buildFinished) {
-            rev(state.html);
-          } else {
-            // 构建完成出发方法
-            const buildFinishedCallback = (html: string) => {
-              rev(html);
+        // 保存的 Markdown 和编译结果必须来自同一份快照。预览防抖会跳过中间
+        // 文本，不能再等待下一次预览编译完成事件。
+        const markdown = props.modelValue;
+        const htmlPromise = new Promise<string>((resolve, reject) => {
+          const request: { render?: (source: string) => string } = {};
+          bus.emit(editorId, GET_SAVE_RENDERER, (render: (source: string) => string) => {
+            request.render = render;
+          });
 
-              bus.remove(editorId, BUILD_FINISHED, buildFinishedCallback);
-            };
-
-            bus.on(editorId, {
-              name: BUILD_FINISHED,
-              callback: buildFinishedCallback
-            });
+          if (!request.render) {
+            reject(new Error('Save renderer is unavailable.'));
+            return;
           }
+
+          resolve(request.render(markdown));
         });
 
         if (props.onSave) {
-          props.onSave(props.modelValue, htmlPromise);
+          props.onSave(markdown, htmlPromise);
         } else {
-          context.emit('onSave', props.modelValue, htmlPromise);
+          context.emit('onSave', markdown, htmlPromise);
         }
       }
     });
@@ -407,22 +376,10 @@ export const useErrorCatcher = (
   });
 };
 
-/**
- * 收集整理公共配置
- *
- * @param props
- * @param context
- * @returns
- */
+/** 收集整理公共配置 */
 export const useConfig = (
-  props: EditorProps,
-  context: EditorContext,
-  options: {
-    editorId: string;
-  }
+  props: EditorProps
 ): [setting: SettingType, updateSetting: UpdateSetting] => {
-  const { editorId } = options;
-
   // ----编辑器设置----
   const setting = reactive<SettingType>({
     pageFullscreen: props.pageFullscreen,
@@ -491,29 +448,6 @@ export const useConfig = (
   watch(() => [setting.pageFullscreen, setting.fullscreen], adjustBody);
   // 进入时若默认全屏，调整一次
   onMounted(() => {
-    bus.on(editorId, {
-      name: UPLOAD_IMAGE,
-      callback(files: Array<File>, cb: () => void) {
-        const insertHanlder: UploadImgCallBack = (urls) => {
-          emitReplace(editorId, {
-            direct: 'image',
-            params: {
-              desc: '',
-              urls
-            }
-          });
-
-          cb?.();
-        };
-
-        if (props.onUploadImg) {
-          props.onUploadImg(files, insertHanlder);
-        } else {
-          context.emit('onUploadImg', files, insertHanlder);
-        }
-      }
-    });
-
     bodyOverflowHistory = document.body.style.overflow;
     adjustBody();
   });

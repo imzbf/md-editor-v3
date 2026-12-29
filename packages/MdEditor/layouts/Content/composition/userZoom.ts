@@ -1,9 +1,8 @@
-import { debounce } from '@vavt/util';
-import mediumZoom from 'medium-zoom';
-import { watch, inject, Ref, onMounted, ComputedRef } from 'vue';
+import { watch, inject, Ref, onMounted, onBeforeUnmount, ComputedRef } from 'vue';
 
-import { SettingType } from '~/type';
 import { ContentPreviewProps } from '../ContentPreview';
+import { SettingType } from '~/type';
+import { createImageZoom } from '~/utils/image-zoom';
 
 /**
  * 放大图片
@@ -15,35 +14,26 @@ import { ContentPreviewProps } from '../ContentPreview';
 const userZoom = (props: ContentPreviewProps, html: Ref<string>, key: Ref<string>) => {
   const editorId = inject('editorId') as string;
   const setting = inject('setting') as ComputedRef<SettingType>;
+  const syncZoom = createImageZoom();
 
-  // 解构出来，不让它响应式更新
-  const { noImgZoomIn } = props;
+  const updateZoom = () => {
+    const preview = document.getElementById(`${editorId}-preview`);
+    const imgs =
+      !props.noImgZoomIn && setting.value.preview
+        ? Array.from(preview?.querySelectorAll<HTMLElement>('img:not(.not-zoom)') || [])
+        : [];
 
-  const zoomHander = debounce<any, void>(() => {
-    const imgs = document.querySelectorAll(
-      `#${editorId}-preview img:not(.not-zoom):not(.medium-zoom-image)`
-    );
+    syncZoom(imgs);
+  };
 
-    if (imgs.length === 0) {
-      return;
-    }
+  onMounted(updateZoom);
 
-    mediumZoom(imgs, {
-      background: '#00000073'
-    });
+  // DOM 更新后按实际节点同步，保留按需更新中没有被替换的图片。
+  watch([html, key, () => setting.value.preview, () => props.noImgZoomIn], updateZoom, {
+    flush: 'post'
   });
 
-  onMounted(async () => {
-    if (!noImgZoomIn && setting.value.preview) {
-      await zoomHander();
-    }
-  });
-
-  watch([html, key, () => setting.value.preview], async () => {
-    if (!noImgZoomIn && setting.value.preview) {
-      await zoomHander();
-    }
-  });
+  onBeforeUnmount(() => syncZoom([]));
 };
 
 export default userZoom;

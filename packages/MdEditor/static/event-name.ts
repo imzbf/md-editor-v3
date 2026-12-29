@@ -26,8 +26,8 @@ export const CATALOG_VISIBLE_CHANGED = 'catalogVisibleChanged';
 // 输入框获取焦点
 export const TEXTAREA_FOCUS = 'textareaFocus';
 
-// 构建完成监听事件
-export const BUILD_FINISHED = 'buildFinished';
+// 获取当前编辑器的 Markdown 快照编译方法
+export const GET_SAVE_RENDERER = 'getSaveRenderer';
 
 // 错误捕获
 export const ERROR_CATCHER = 'errorCatcher';
@@ -54,6 +54,9 @@ export const RERENDER = 'rerender';
 
 // 监听dom原始事件
 export const EVENT_LISTENER = 'eventListener';
+
+// 可交互任务所属的预览文档
+export const TASK_PREVIEW_CHANGED = 'taskPreviewChanged';
 
 // 任务状态变化
 export const TASK_STATE_CHANGED = 'taskStateChanged';

@@ -1,7 +1,7 @@
 import { CompletionSource } from '@codemirror/autocomplete';
 import { LooseRequired } from '@vue/shared';
 import { ExtractPropTypes, PropType, Component } from 'vue';
-import { HeadList, MdHeadingId } from '~/type';
+import { HeadList, MdHeadingId, UploadImgEvent } from '~/type';
 
 export const contentPreviewProps = {
   modelValue: {
@@ -95,6 +95,9 @@ export const contentProps = {
   },
   maxlength: {
     type: Number as PropType<number>
+  },
+  onUploadImg: {
+    type: Function as PropType<UploadImgEvent>
   },
   autoDetectCode: {
     type: Boolean as PropType<boolean>

@@ -1,9 +1,14 @@
-import { ShallowRef, inject } from 'vue';
+import { ShallowRef, inject, onMounted, onBeforeUnmount } from 'vue';
 import CodeMirrorUt from '../codemirror';
 import { ContentProps } from '../props';
-import { ERROR_CATCHER, UPLOAD_IMAGE } from '~/static/event-name';
+import { UPLOAD_IMAGE } from '~/static/event-name';
 import bus from '~/utils/event-bus';
-import { handleImagePaste } from '~/utils/pasted-images';
+import {
+  getCodeLanguage,
+  handleImagePaste,
+  isInCode,
+  uploadImages
+} from '~/utils/pasted-images';
 import { emitReplace } from '~/utils/replace';
 
 /**
@@ -14,6 +19,12 @@ const usePasteUpload = (
   codeMirrorUt: ShallowRef<CodeMirrorUt | undefined>
 ) => {
   const editorId = inject('editorId') as string;
+
+  const upload = (files: File[], done?: () => void) => {
+    void uploadImages(codeMirrorUt.value, editorId, files, props.onUploadImg, done);
+  };
+  onMounted(() => bus.on(editorId, { name: UPLOAD_IMAGE, callback: upload }));
+  onBeforeUnmount(() => bus.remove(editorId, UPLOAD_IMAGE, upload));
 
   // 粘贴板上传
   const pasteHandler = (e: ClipboardEvent) => {
@@ -42,38 +53,25 @@ const usePasteUpload = (
     }
 
     const editor = codeMirrorUt.value;
-    if (
-      editor &&
-      handleImagePaste(e, editor, editorId, targetValue, props.transformImgUrl)
-    ) {
+    // 代码上下文交给 CodeMirror 原样粘贴，避免转换示例图片或再次包裹围栏。
+    if (!editor || isInCode(editor.view.state)) return;
+    if (handleImagePaste(e, editor, editorId, targetValue, props.transformImgUrl)) {
       return;
     }
 
     // 识别vscode代码
-    if (props.autoDetectCode && e.clipboardData.types.includes('vscode-editor-data')) {
-      const vscCoodInfo = JSON.parse(e.clipboardData.getData('vscode-editor-data'));
-
+    const mode = props.autoDetectCode && getCodeLanguage(e.clipboardData);
+    if (mode) {
       emitReplace(editorId, {
         direct: 'code',
         params: {
-          mode: vscCoodInfo.mode,
-          text: e.clipboardData.getData('text/plain')
+          mode,
+          text: targetValue
         }
       });
 
       e.preventDefault();
       return;
-    }
-
-    if (
-      props.maxlength &&
-      targetValue.length + props.modelValue.length > props.maxlength
-    ) {
-      bus.emit(editorId, ERROR_CATCHER, {
-        name: 'overlength',
-        message: 'The input text is too long',
-        data: targetValue
-      });
     }
   };
 

@@ -1,6 +1,6 @@
 import { debounce, createSmoothScroll } from '@vavt/util';
-import CodeMirrorUt from '~/layouts/Content/codemirror';
 import { prefix } from '../config';
+import CodeMirrorUt from '~/layouts/Content/codemirror';
 
 const DATA_LINE_SELECTOR = `.${prefix}-preview > [data-line]`;
 
@@ -106,40 +106,35 @@ const scrollAuto = (pEle: HTMLElement, cEle: HTMLElement, codeMirrorUt: CodeMirr
     blockMap = [];
     // 预览框中带有源行号的元素
     // 仅获取第一层，嵌套的暂不处理（details标签优化方案代价太大）
-    elesHasLineNumber = Array.from(
-      cEle.querySelectorAll<HTMLElement>(DATA_LINE_SELECTOR)
-    );
-    startLines = elesHasLineNumber.map((item) => Number(item.dataset.line));
-
-    const tempStartLines = [...startLines];
     const { lines } = view.state.doc;
-
-    // 原生 HTML block 的 data-line 会留在 markdown-it token 上，但默认 renderer
-    // 直接输出原始 HTML，不会把 attrs 挂到真实 DOM。此时第一个可见锚点可能
-    // 出现在文档中段，需要补出 [0, firstAnchor) 这段隐式块，避免开头内容被
-    // 错误映射到后续段落。
-    if (tempStartLines[0] !== 0) {
-      tempStartLines.unshift(0);
-    }
-
-    let start = tempStartLines.shift() || 0;
-    let end = tempStartLines.shift() || lines;
-
-    for (let i = 0; i < lines; i++) {
-      if (i === end) {
-        start = i;
-        end = tempStartLines.shift() || lines;
+    startLines = [];
+    elesHasLineNumber = [];
+    // 用户 HTML 也可能带 data-line，旧预览还会引用已删的行。只保留有序且有效的锚点。
+    cEle.querySelectorAll<HTMLElement>(DATA_LINE_SELECTOR).forEach((el) => {
+      const line = Number(el.dataset.line);
+      if (
+        Number.isInteger(line) &&
+        line > (startLines[startLines.length - 1] ?? -1) &&
+        line < lines
+      ) {
+        startLines.push(line);
+        elesHasLineNumber.push(el);
       }
+    });
 
-      blockMap.push({
-        start: start,
-        end: end - 1
-      });
+    // 第一个锚点前可能还有没有 data-line 的 HTML 块。一次遍历覆盖隐式首段和末尾空行。
+    let start = 0;
+    let next = 0;
+    for (let i = 0; i < lines; i++) {
+      while (next < startLines.length && startLines[next] <= i) {
+        start = startLines[next++];
+      }
+      blockMap.push({ start, end: (startLines[next] ?? lines) - 1 });
     }
   };
 
   const getLineNumber = (pMaxScrollLength: number, cMaxScrollLength: number) => {
-    let lineNumer = 1;
+    let lineNumer = 0;
     for (let i = elesHasLineNumber.length - 1; i - 1 >= 0; i--) {
       const curr = elesHasLineNumber[i];
       if (curr.offsetTop <= cMaxScrollLength) {
@@ -183,7 +178,7 @@ const scrollAuto = (pEle: HTMLElement, cEle: HTMLElement, codeMirrorUt: CodeMirr
       return false;
     }
 
-    // 加把锁，当前滚动结束后再减掉。
+    // 确认可用映射后再加锁，避免提前返回时无法释放。
     pLock++;
 
     let scale = 1;
@@ -200,7 +195,7 @@ const scrollAuto = (pEle: HTMLElement, cEle: HTMLElement, codeMirrorUt: CodeMirr
     const cMaxScrollLength = cEle.scrollHeight - cEle.clientHeight;
 
     let startTop = getTopByLine(blockData.start);
-    let endBottom = getBottomByLine(blockData.end);
+    const endBottom = getBottomByLine(blockData.end);
 
     // 把margin算到元素高度中去，可以避免第一个元素不到顶部的情况
     let startEleOffetTop = startEle.offsetTop;
@@ -261,7 +256,6 @@ const scrollAuto = (pEle: HTMLElement, cEle: HTMLElement, codeMirrorUt: CodeMirr
     if (pLock !== 0) {
       return;
     }
-    cLock++;
 
     const { scrollDOM } = view;
     // 已经滚动的高度
@@ -355,7 +349,16 @@ const scrollAuto = (pEle: HTMLElement, cEle: HTMLElement, codeMirrorUt: CodeMirr
 
     let scale = 0;
 
-    const { start, end } = blockMap[Number(realEleStart.dataset.line || 0)];
+    // 没有可用锚点时，从第一行开始按整篇文档映射。
+    const block =
+      blockMap[
+        realEleStart === cEle.firstElementChild?.firstElementChild
+          ? 0
+          : Number(realEleStart.dataset.line)
+      ];
+    if (!block) return;
+    cLock++;
+    const { start, end } = block;
     // 开始行的滚动高度
     let firstLineScrollTop = getTopByLine(start);
     // 结束行的滚动高度
@@ -418,19 +421,23 @@ const scrollAuto = (pEle: HTMLElement, cEle: HTMLElement, codeMirrorUt: CodeMirr
     const { scrollDOM, contentHeight } = view;
     const scrollDomHeight = scrollDOM.clientHeight;
 
-    // 编辑区域没有滚动条 || 预览区域没有滚动条
+    const preview = cEle.firstElementChild;
     if (
       contentHeight <= scrollDomHeight ||
-      cEle.firstElementChild!.clientHeight <= cEle.clientHeight
+      !preview?.firstElementChild ||
+      preview.clientHeight <= cEle.clientHeight
     ) {
-      return false;
+      return;
     }
 
-    // 可能是修改文本之前引发的滚动，判断后消除
-    if (view.state.doc.lines <= blockMap[blockMap.length - 1]?.end) {
-      // fix：当删减一个末尾的回车时，同步滚动会失效，因为html没有变化，不会重新绑定事件构建map
-      // buildMap();
-      return false;
+    // 末尾增删空行不会改变 HTML，但行号映射已经过期。重建同一份预览时
+    // 还要更新缓存的锚点，不能继续读取已经脱离 DOM 的元素位置。
+    if (
+      view.state.doc.lines !== blockMap.length ||
+      (elesHasLineNumber.length && !preview.contains(elesHasLineNumber[0]))
+    ) {
+      buildMap();
+      if (!blockMap.length) return;
     }
 
     if (e.target === pEle) {

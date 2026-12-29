@@ -1,10 +1,15 @@
 import { defineComponent, PropType, inject, Ref, watch, ref, onMounted } from 'vue';
+import { getHeadingElement } from './heading';
+import { TocItem } from './MdCatalog';
 import { prefix } from '~/config';
 import { MdHeadingId } from '~/type';
 import { getComputedStyleNum } from '~/utils/scroll-auto';
-import { TocItem } from './MdCatalog';
 
 const props = {
+  editorId: {
+    type: String,
+    required: true as const
+  },
   tocItem: {
     type: Object as PropType<TocItem>,
     default: () => ({})
@@ -57,14 +62,13 @@ const CatalogLink = defineComponent({
       if (e.defaultPrevented) {
         return;
       }
-      const id = props.mdHeadingId({
-        text: props.tocItem.text,
-        level: props.tocItem.level,
-        index: props.tocItem.index,
-        currentToken: props.tocItem.currentToken,
-        nextToken: props.tocItem.nextToken
-      });
-      const targetHeadEle = rootNodeRef.value.getElementById(id);
+      const targetHeadEle = getHeadingElement(
+        rootNodeRef.value,
+        props.editorId,
+        props.tocItem,
+        props.tocItem.index,
+        props.mdHeadingId
+      );
       const scrollContainer = scrollElementRef.value;
 
       if (targetHeadEle && scrollContainer) {
@@ -82,7 +86,8 @@ const CatalogLink = defineComponent({
 
         const pel = targetHeadEle.previousElementSibling;
         let currMarginTop = 0;
-        if (!pel) {
+        // 首个预览标题保留外边距；嵌套标题的外边距已包含在滚动位置中。
+        if (!pel && targetHeadEle.parentElement?.id === `${props.editorId}-preview`) {
           currMarginTop = getComputedStyleNum(targetHeadEle, 'margin-block-start');
         }
 
@@ -109,6 +114,7 @@ const CatalogLink = defineComponent({
               {props.tocItem.children.map((item) => (
                 <CatalogLink
                   mdHeadingId={props.mdHeadingId}
+                  editorId={props.editorId}
                   key={`${props.tocItem.text}-link-${item.index}-${item.level}-${item.text}`}
                   tocItem={item}
                   onActive={props.onActive}

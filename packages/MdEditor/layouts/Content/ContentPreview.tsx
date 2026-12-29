@@ -1,9 +1,6 @@
-// eslint-disable-next-line vue/prefer-import-from-vue
 import { LooseRequired } from '@vue/shared';
 import { defineComponent, inject, ExtractPropTypes, ComputedRef, computed, h } from 'vue';
-import { prefix } from '~/config';
 
-import { PreviewThemes, SettingType } from '~/type';
 import {
   useCopyCode,
   userZoom,
@@ -13,6 +10,8 @@ import {
 } from './composition';
 import { contentPreviewProps } from './props';
 import UpdateOnDemand from './UpdateOnDemand';
+import { prefix } from '~/config';
+import { PreviewThemes, SettingType } from '~/type';
 
 export type ContentPreviewProps = Readonly<
   LooseRequired<Readonly<ExtractPropTypes<typeof contentPreviewProps>>>
@@ -28,13 +27,13 @@ const ContentPreview = defineComponent({
     const showCodeRowNumber = inject<boolean>('showCodeRowNumber');
 
     // markdown => html
-    const { html, key } = useMarkdownIt(props, props.previewOnly);
+    const { html, key, renderedSource } = useMarkdownIt(props, props.previewOnly);
     // 复制代码
     useCopyCode(props, html, key);
     // 图片点击放大
     userZoom(props, html, key);
     // 任务状态
-    useTaskState(props, html, key);
+    useTaskState(props, html, renderedSource);
     // 标准的重新渲染事件，能够正确获取到html
     useRemount(props, html, key);
 

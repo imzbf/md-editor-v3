@@ -3,6 +3,8 @@ import { syntaxTree } from '@codemirror/language';
 import type { EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 import type CodeMirrorUt from '~/layouts/Content/codemirror';
+import type { UploadImgCallBack, UploadImgEvent } from '~/type';
+import { uploadedImagesMarkdown } from '~/utils/content-help';
 
 interface ImageDestination {
   from: number;
@@ -42,7 +44,22 @@ const isPastingImageUrl = (lineStart: string) => {
   );
 };
 
-const isInCode = (state: EditorState, pos: number) => {
+// 剪贴板里的编辑器元数据是可选提示。无法解析时仍然交给原生纯文本粘贴。
+export const getCodeLanguage = (clipboard: DataTransfer) => {
+  const data = clipboard.getData('vscode-editor-data');
+  if (!data) return;
+  try {
+    const mode = JSON.parse(data)?.mode;
+    if (typeof mode === 'string') return mode;
+  } catch {
+    return;
+  }
+};
+
+export const isInCode = (state: EditorState) => {
+  const pos = state.selection.main.from;
+  // 工具栏刚插入的空行内代码尚未被解析器识别为 InlineCode。
+  if (pos > 0 && state.doc.sliceString(pos - 1, pos + 1) === '``') return true;
   let node = syntaxTree(state).resolve(pos, -1);
   while (node.parent) {
     if (node.name === 'CodeBlock') return true;
@@ -68,10 +85,14 @@ export const imagePasteTracker = ViewPlugin.define(() => {
     update({ changes, docChanged }: ViewUpdate) {
       if (!docChanged) return;
       for (const paste of pending) {
-        const changed = paste.selection.ranges.some(({ from, to, empty }) => {
-          const touched = changes.touchesRange(from, to);
-          return empty ? touched === 'cover' : touched;
-        });
+        // touchesRange 也会命中紧邻选区的插入。只取消真正改写原内容的操作，
+        // 其余交给 SelectionRange.map，把左右边界新增的文本留在选区外。
+        let changed = false;
+        changes.iterChangedRanges((start, end) => {
+          changed ||= paste.selection.ranges.some(
+            ({ from, to }) => start < to && end > from
+          );
+        }, true);
         if (changed) pending.delete(paste);
         else paste.selection = paste.selection.map(changes);
       }
@@ -81,6 +102,56 @@ export const imagePasteTracker = ViewPlugin.define(() => {
     }
   };
 });
+
+/** 文件上传、裁剪和图片地址转换都在开始时绑定文档和选区，完成时只允许写入一次。 */
+const trackImageInsert = (editor: CodeMirrorUt, editorId: string) => {
+  const { view } = editor;
+  const pending = view.plugin(imagePasteTracker)?.pending;
+  const editable = () => !view.state.readOnly && view.state.facet(EditorView.editable);
+  if (!pending || !editable()) return;
+
+  const paste = { selection: view.state.selection };
+  pending.add(paste);
+  return (text: string) => {
+    if (pending.delete(paste) && text && editable()) {
+      // 与原生粘贴一致，继续输入时应追加内容，不能覆盖刚插入的图片或整段文稿。
+      editor.replaceSelectedText(text, { select: false }, editorId, paste.selection);
+    }
+  };
+};
+
+export const uploadImages = async (
+  editor: CodeMirrorUt | null | undefined,
+  editorId: string,
+  files: File[],
+  upload?: UploadImgEvent,
+  done?: () => void
+) => {
+  const insert = editor && upload && files.length && trackImageInsert(editor, editorId);
+  if (!insert || !upload) {
+    done?.();
+    return;
+  }
+
+  // 上传失败、选区失效、切换文档时也要结束裁剪弹窗的等待状态。
+  let finished = false;
+  const finish: UploadImgCallBack = (urls) => {
+    if (finished) return;
+    finished = true;
+    try {
+      insert(uploadedImagesMarkdown(urls));
+    } finally {
+      done?.();
+    }
+  };
+  try {
+    // 接口允许同步回调，实际调用方也可能返回上传请求的 Promise。
+    await Promise.resolve(upload(files, finish));
+  } catch (error) {
+    finish([]);
+    console.error(error);
+  }
+};
 
 export const handleImagePaste = (
   event: ClipboardEvent,
@@ -94,26 +165,15 @@ export const handleImagePaste = (
   const { from } = state.selection.main;
   const lineStart = state.doc.sliceString(state.doc.lineAt(from).from, from);
   if (!source.includes('![') && !lineStart.includes('![')) return false;
-  if (isInCode(state, from)) return false;
 
   const destinations = isPastingImageUrl(lineStart)
     ? [{ from: 0, to: source.length, url: source }]
     : getPastedImageUrls(source);
   if (!destinations.length) return false;
-  const pending = view.plugin(imagePasteTracker)?.pending;
-  if (!pending) return false;
 
   event.preventDefault();
-  const editable = () => !view.state.readOnly && view.state.facet(EditorView.editable);
-  if (!editable()) return true;
-
-  const paste = { selection: state.selection };
-  pending.add(paste);
-  const insert = (text: string) => {
-    if (pending.delete(paste) && editable()) {
-      editor.replaceSelectedText(text, {}, editorId, paste.selection);
-    }
-  };
+  const insert = trackImageInsert(editor, editorId);
+  if (!insert) return true;
 
   // 任一转换抛错或拒绝时整段回退，避免吞掉粘贴内容或只替换部分地址。
   void Promise.all(destinations.map(async ({ url }) => transform(url))).then(

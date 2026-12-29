@@ -13,7 +13,9 @@ import {
   watch
 } from 'vue';
 import CatalogLink from './CatalogLink';
+import { getHeadingElement } from './heading';
 import { prefix } from '~/config';
+import { mdHeadingId as defaultHeadingId } from '~/props';
 import {
   CATALOG_CHANGED,
   GET_EDITOR_VIEW,
@@ -44,7 +46,7 @@ const props = {
   },
   mdHeadingId: {
     type: Function as PropType<MdHeadingId>,
-    default: (({ text }) => text) as MdHeadingId
+    default: defaultHeadingId
   },
   /**
    * 指定滚动的容器，选择器需带上对应的符号，默认预览框
@@ -164,11 +166,8 @@ const MdCatalog = defineComponent({
           return;
         }
 
-        const { text, level, line } = listItem;
         const item = {
-          level,
-          text,
-          line,
+          ...listItem,
           index: index + 1,
           active: activeItem.value === listItem
         };
@@ -233,14 +232,12 @@ const MdCatalog = defineComponent({
           let relativeTop = 0;
 
           if (props.syncWith === 'preview') {
-            const linkEle = rootNodeRef.value?.getElementById(
-              props.mdHeadingId({
-                text: link.text,
-                level: link.level,
-                index: index + 1,
-                currentToken: link.currentToken,
-                nextToken: link.nextToken
-              })
+            const linkEle = getHeadingElement(
+              rootNodeRef.value,
+              editorId,
+              link,
+              index + 1,
+              props.mdHeadingId
             );
 
             if (linkEle instanceof HTMLElement) {
@@ -251,6 +248,8 @@ const MdCatalog = defineComponent({
             const view = editorViewRef.value;
 
             if (view) {
+              // 文本已删减但目录还没有更新，旧行号不能用于查询当前文档。
+              if (link.line >= view.state.doc.lines) return activeData;
               const top = view.lineBlockAt(view.state.doc.line(link.line + 1).from).top;
               const scrollTop = view.scrollDOM.scrollTop;
 
@@ -383,6 +382,7 @@ const MdCatalog = defineComponent({
                 return (
                   <CatalogLink
                     mdHeadingId={props.mdHeadingId}
+                    editorId={editorId}
                     tocItem={item}
                     key={`link-${item.index}-${item.level}-${item.text}`}
                     onActive={onActive}

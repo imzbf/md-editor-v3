@@ -1,96 +1,44 @@
-import { ComputedRef, inject, nextTick, onBeforeUnmount, Ref, watch } from 'vue';
+import { ComputedRef, inject, Ref, watch, watchPostEffect } from 'vue';
 import { ContentPreviewProps } from '../ContentPreview';
-import { TASK_STATE_CHANGED } from '~/static/event-name';
+import { TASK_PREVIEW_CHANGED } from '~/static/event-name';
 import { SettingType } from '~/type';
 import bus from '~/utils/event-bus';
-
-const template = {
-  checked: {
-    regexp: /\[[xX]\]/,
-    value: '[ ]'
-  },
-  unChecked: {
-    regexp: /\[ \]/,
-    value: '[x]'
-  }
-};
+import { handleTaskClick } from '~/utils/preview-task';
 
 export const useTaskState = (
   props: ContentPreviewProps,
   html: Ref<string>,
-  key: Ref<string>
+  renderedSource: Ref<string>
 ) => {
   const editorId = inject('editorId') as string;
   const rootRef = inject('rootRef') as Ref<HTMLDivElement>;
   const setting = inject('setting') as ComputedRef<SettingType>;
 
-  let removeListener = () => {};
-
-  const addListener = () => {
-    // immediate会在服务端也执行
-    if (!rootRef.value) {
-      return false;
+  // 只在预览实际提交后重置位置，保存时的独立编译不能改变复选框的行号。
+  watchPostEffect(() => {
+    if (!props.previewOnly) {
+      const active =
+        setting.value.preview && html.value.includes('task-list-item-checkbox');
+      bus.emit(editorId, TASK_PREVIEW_CHANGED, active ? renderedSource.value : undefined);
     }
-
-    const tasks = rootRef.value.querySelectorAll(
-      '.task-list-item.enabled .task-list-item-checkbox'
-    );
-
-    const listener = (e: Event) => {
-      e.preventDefault();
-      const nextValue = (e.target as HTMLInputElement).checked ? 'unChecked' : 'checked';
-      const line = (e.target as HTMLInputElement).parentElement?.dataset.line;
-
-      if (!line) {
-        return;
-      }
-
-      const lineNumber = Number(line);
-
-      const lines = props.modelValue.split('\n');
-      const targetValue = lines[Number(lineNumber)].replace(
-        template[nextValue].regexp,
-        template[nextValue].value
-      );
-
-      if (props.previewOnly) {
-        lines[Number(lineNumber)] = targetValue;
-        props.onChange(lines.join('\n'));
-      } else {
-        // 编辑器会把残留的 \r 当作换行
-        bus.emit(
-          editorId,
-          TASK_STATE_CHANGED,
-          lineNumber + 1,
-          targetValue.replace(/\r$/, '')
-        );
-      }
-    };
-
-    tasks.forEach((item) => {
-      item.addEventListener('click', listener);
-    });
-
-    removeListener = () => {
-      tasks.forEach((item) => {
-        item.removeEventListener('click', listener);
-      });
-    };
-  };
-
-  onBeforeUnmount(() => {
-    removeListener();
   });
 
-  // 重新渲染或切换预览时节点会重建，需要重新绑定
+  // 委托到稳定的根节点，预览重建和开关预览都不需要给每个复选框重新绑定。
   watch(
-    [html, key, () => setting.value.preview],
-    () => {
-      removeListener();
-      void nextTick(addListener);
+    rootRef,
+    (root, _, onCleanup) => {
+      if (!root) return;
+      const listener = (e: MouseEvent) =>
+        handleTaskClick(
+          e,
+          editorId,
+          props.previewOnly ? props : undefined,
+          renderedSource.value
+        );
+      // 自定义预览可能拦截冒泡，在捕获阶段处理当前编辑器内的任务。
+      root.addEventListener('click', listener, true);
+      onCleanup(() => root.removeEventListener('click', listener, true));
     },
-    {
-      immediate: true
-    }
+    { immediate: true, flush: 'post' }
   );
 };

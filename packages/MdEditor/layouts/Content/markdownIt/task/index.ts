@@ -122,6 +122,11 @@ const githubTaskLists = (md: markdownit, options: Options = {}) => {
     for (let i = 2; i < tokens.length; i++) {
       if (isTodoItem(tokens, i)) {
         todoify(tokens[i], state.Token, options);
+        // 列表符号和复选框可以分占两行。保留 li 原有的滚动锚点，单独标出任务行。
+        const taskLine = tokens[i].map?.[0];
+        if (options.enabled && taskLine != null && taskLine !== tokens[i - 2].map?.[0]) {
+          attrSet(tokens[i - 2], 'data-task-line', String(taskLine));
+        }
         attrSet(
           tokens[i - 2],
           'class',
