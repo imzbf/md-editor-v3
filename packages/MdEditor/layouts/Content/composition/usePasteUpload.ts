@@ -50,22 +50,25 @@ const usePasteUpload = (
       return;
     }
 
-    // 处理文件
-    if (e.clipboardData.files.length > 0) {
-      const { files } = e.clipboardData;
+    // 处理图片文件
+    const { files } = e.clipboardData;
+    const images = Array.from(files).filter((file) => {
+      return /image\/.*/.test(file.type);
+    });
 
-      bus.emit(
-        editorId,
-        UPLOAD_IMAGE,
-        Array.from(files).filter((file) => {
-          return /image\/.*/.test(file.type);
-        })
-      );
+    if (images.length > 0) {
+      bus.emit(editorId, UPLOAD_IMAGE, images);
 
       e.preventDefault();
       return;
     }
     const targetValue = e.clipboardData.getData('text/plain');
+
+    // 只有非图片文件时没有可粘贴的内容，避免选中的文本被清空
+    if (files.length > 0 && !targetValue) {
+      e.preventDefault();
+      return;
+    }
 
     const to = codeMirrorUt.value?.view.state.selection.main.to || 0;
     const from = codeMirrorUt.value?.view.state.doc.lineAt(to).from || 0;
