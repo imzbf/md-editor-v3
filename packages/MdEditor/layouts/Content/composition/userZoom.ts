@@ -13,17 +13,23 @@ import { createImageZoom } from '~/utils/image-zoom';
  */
 const userZoom = (props: ContentPreviewProps, html: Ref<string>, key: Ref<string>) => {
   const editorId = inject('editorId') as string;
+  const rootRef = inject('rootRef') as Ref<HTMLDivElement | undefined>;
   const setting = inject('setting') as ComputedRef<SettingType>;
   const syncZoom = createImageZoom();
 
   const updateZoom = () => {
-    const preview = document.getElementById(`${editorId}-preview`);
-    const imgs =
-      !props.noImgZoomIn && setting.value.preview
-        ? Array.from(preview?.querySelectorAll<HTMLElement>('img:not(.not-zoom)') || [])
-        : [];
+    if (props.noImgZoomIn || !setting.value.preview) {
+      syncZoom([]);
+      return;
+    }
 
-    syncZoom(imgs);
+    // 直接在本实例内查找，兼容 Shadow DOM 和尚未插入文档的容器。
+    const preview = rootRef?.value?.querySelector(
+      `#${CSS.escape(editorId + '-preview')}`
+    );
+    syncZoom(
+      Array.from(preview?.querySelectorAll<HTMLElement>('img:not(.not-zoom)') || [])
+    );
   };
 
   onMounted(updateZoom);

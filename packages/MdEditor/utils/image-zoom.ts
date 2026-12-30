@@ -9,11 +9,43 @@ let transitionTimer: number | undefined;
 let cancelUpgrade: (() => void) | undefined;
 let closeRequested = false;
 
+const SHADOW_ZOOM_CSS =
+  '.medium-zoom-image{cursor:pointer;cursor:zoom-in;transition:transform .3s cubic-bezier(.2,0,.2,1)!important}' +
+  '.medium-zoom-image--hidden{visibility:hidden}';
+let shadowZoomSheet: CSSStyleSheet | undefined;
+const styledShadowRoots = new WeakSet<ShadowRoot>();
+
+// medium-zoom 仅将基础样式注入到 document.head，Shadow DOM 内需补充缩放指针与打开期间的原图隐藏样式。
+const ensureShadowStyle = (root: ShadowRoot) => {
+  if (
+    styledShadowRoots.has(root) ||
+    !('adoptedStyleSheets' in root) ||
+    typeof CSSStyleSheet !== 'function'
+  ) {
+    return;
+  }
+  styledShadowRoots.add(root);
+  if (!shadowZoomSheet) {
+    shadowZoomSheet = new CSSStyleSheet();
+    shadowZoomSheet.replaceSync(SHADOW_ZOOM_CSS);
+  }
+  root.adoptedStyleSheets = [...root.adoptedStyleSheets, shadowZoomSheet];
+};
+
+// 点击事件跨过 Shadow 边界冒泡到 document 后 target 会被重定向为宿主元素，需在 Shadow 内直接触发切换。
+function handleShadowClick(event: Event) {
+  const target = event.currentTarget as HTMLElement;
+  if (target.getRootNode() instanceof ShadowRoot) {
+    void zoom?.toggle({ target });
+  }
+}
+
 const flushDetached = () => {
   if (!zoom || zoom.getZoomedImage() || pendingDetach.size === 0) return;
 
   // detach 会隐式关闭当前缩放，必须等它完全结束后再释放其他预览的图片。
   for (const img of pendingDetach) {
+    img.removeEventListener('click', handleShadowClick);
     img.removeEventListener('medium-zoom:open', handleOpen);
     img.removeEventListener('medium-zoom:opened', handleOpened);
     img.removeEventListener('medium-zoom:close', handleClose);
@@ -80,10 +112,13 @@ const upgradeImage = (target: HTMLImageElement, clone: HTMLImageElement) => {
         Math.min(clientWidth, Math.max(width, hd.naturalWidth)) / width,
         Math.min(clientHeight, Math.max(height, hd.naturalHeight)) / height
       );
-      const x = (clientWidth - width) / 2 - left;
-      const y = (clientHeight - height) / 2 - top;
-      clone.src = hd.currentSrc;
-      clone.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
+      if (scale > 0) {
+        const x = ((clientWidth - width) / 2 - left) / scale;
+        const y = ((clientHeight - height) / 2 - top) / scale;
+        clone.src = hd.currentSrc;
+        // 与 medium-zoom 原生打开动画保持相同的变换函数顺序，避免过渡期切换触发矩阵分解插值。
+        clone.style.transform = `scale(${scale}) translate3d(${x}px, ${y}px, 0)`;
+      }
     }
     cancel();
   };
@@ -173,6 +208,9 @@ export const createImageZoom = () => {
 
       zoom ??= mediumZoom({ background: '#00000073' });
       zoom.attach(img);
+      const root = img.getRootNode();
+      if (root instanceof ShadowRoot) ensureShadowStyle(root);
+      img.addEventListener('click', handleShadowClick);
       img.addEventListener('medium-zoom:open', handleOpen);
       img.addEventListener('medium-zoom:opened', handleOpened);
       img.addEventListener('medium-zoom:close', handleClose);
