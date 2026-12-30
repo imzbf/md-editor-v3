@@ -14,7 +14,8 @@ import {
   useCatalog,
   useExpose,
   useErrorCatcher,
-  useEditorId
+  useEditorId,
+  useFullscreen
 } from './composition';
 import { ContentExposeParam } from './layouts/Content/type';
 import { editorProps as props, editorEmits as emits } from './props';
@@ -48,6 +49,8 @@ const Editor = defineComponent({
 
     // 部分配置重构
     const [setting, updateSetting] = useConfig(props);
+    // 原生全屏生命周期与按需加载
+    useFullscreen(props, editorId, updateSetting);
     // 目录状态
     const catalogVisible = useCatalog(props, { editorId });
     // 快捷键监听

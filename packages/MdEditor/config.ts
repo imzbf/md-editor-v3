@@ -25,7 +25,7 @@ export const cropperUrl = {
   js: `${cdnBase}/cropperjs@1.6.3/dist/cropper.min.js`
 };
 
-// screenfull@6 改为 ESM，而当前加载器通过经典 script 读取 window.screenfull，因此固定使用 5.2.0。
+// 默认全屏使用内置的 screenfull 6。保留 5.2.0 地址以兼容读取旧配置的经典脚本。
 export const screenfullUrl = `${cdnBase}/screenfull@5.2.0/dist/screenfull.js`;
 
 export const mermaidUrl = `${cdnBase}/mermaid@11.17.2/dist/mermaid.min.js`;

@@ -42,6 +42,7 @@ import {
 } from '~/type';
 import { appendHandler, lockBodyScroll } from '~/utils/dom';
 import bus from '~/utils/event-bus';
+import { preloadFullscreen, registerFullscreen } from '~/utils/fullscreen';
 import { emitReplace } from '~/utils/replace';
 
 /**
@@ -451,6 +452,31 @@ export const useConfig = (
   onBeforeUnmount(() => releaseBodyScroll?.());
 
   return [setting, updateSetting];
+};
+
+export const useFullscreen = (
+  props: EditorProps,
+  editorId: string,
+  updateSetting: UpdateSetting
+) => {
+  let dispose: (() => void) | undefined;
+  onMounted(() => {
+    dispose = registerFullscreen(editorId, updateSetting);
+  });
+  onBeforeUnmount(() => dispose?.());
+
+  const hasTool = computed(
+    () =>
+      (props.toolbars.includes('fullscreen') &&
+        !props.toolbarsExclude.includes('fullscreen')) ||
+      props.floatingToolbars.includes('fullscreen')
+  );
+  onMounted(() => {
+    if (hasTool.value) preloadFullscreen();
+  });
+  watch(hasTool, (enabled) => {
+    if (enabled) preloadFullscreen();
+  });
 };
 
 /**

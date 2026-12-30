@@ -1,19 +1,18 @@
 import { ComputedRef, defineComponent, inject } from 'vue';
 import Icon from '~/components/Icon';
 import { prefix } from '~/config';
+import { CHANGE_FULL_SCREEN } from '~/static/event-name';
 import { SettingType, StaticTextDefaultValue } from '~/type';
-import { useSreenfull } from '../composition';
+import bus from '~/utils/event-bus';
 
 const ToolbarFullscreen = defineComponent({
   name: 'ToolbarFullscreen',
   setup() {
+    const editorId = inject('editorId') as string;
     const ult = inject('usedLanguageText') as ComputedRef<StaticTextDefaultValue>;
     const disabled = inject<ComputedRef<boolean>>('disabled');
     const showToolbarName = inject<ComputedRef<boolean>>('showToolbarName');
     const setting = inject('setting') as ComputedRef<SettingType>;
-
-    // 全屏功能
-    const { fullscreenHandler } = useSreenfull();
 
     return () => (
       <button
@@ -26,7 +25,7 @@ const ToolbarFullscreen = defineComponent({
         aria-label={ult.value.toolbarTips?.fullscreen}
         disabled={disabled?.value}
         onClick={() => {
-          fullscreenHandler();
+          bus.emit(editorId, CHANGE_FULL_SCREEN);
         }}
         type="button"
       >
