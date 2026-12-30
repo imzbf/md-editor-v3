@@ -101,6 +101,8 @@ const scrollAuto = (pEle: HTMLElement, cEle: HTMLElement, codeMirrorUt: CodeMirr
   let elesHasLineNumber: HTMLElement[] = [];
   // 带有的行号列表
   let startLines: number[] = [];
+  // 顶层有效行号到锚点元素的映射，避免局部反查时误命中原生 HTML 内嵌的同名 data-line。
+  const lineElements = new Map<number, HTMLElement>();
 
   const buildMap = () => {
     blockMap = [];
@@ -109,6 +111,7 @@ const scrollAuto = (pEle: HTMLElement, cEle: HTMLElement, codeMirrorUt: CodeMirr
     const { lines } = view.state.doc;
     startLines = [];
     elesHasLineNumber = [];
+    lineElements.clear();
     // 用户 HTML 也可能带 data-line，旧预览还会引用已删的行。只保留有序且有效的锚点。
     cEle.querySelectorAll<HTMLElement>(DATA_LINE_SELECTOR).forEach((el) => {
       const line = Number(el.dataset.line);
@@ -119,6 +122,7 @@ const scrollAuto = (pEle: HTMLElement, cEle: HTMLElement, codeMirrorUt: CodeMirr
       ) {
         startLines.push(line);
         elesHasLineNumber.push(el);
+        lineElements.set(line, el);
       }
     });
 
@@ -184,11 +188,11 @@ const scrollAuto = (pEle: HTMLElement, cEle: HTMLElement, codeMirrorUt: CodeMirr
     let scale = 1;
 
     const startEle: HTMLElement =
-      cEle.querySelector<HTMLElement>(`[data-line="${blockData.start}"]`) ||
+      lineElements.get(blockData.start) ||
       (cEle.firstElementChild?.firstElementChild as HTMLElement);
     // 获取当前模块结束节点，如果没有，则把预览区域的最后一个节点作为结束节点
     const endEle: HTMLElement =
-      cEle.querySelector<HTMLElement>(`[data-line="${blockData.end + 1}"]`) ||
+      lineElements.get(blockData.end + 1) ||
       (cEle.lastElementChild?.lastElementChild as HTMLElement);
 
     const pMaxScrollLength = scrollDOM.scrollHeight - scrollDOM.clientHeight;
@@ -233,7 +237,7 @@ const scrollAuto = (pEle: HTMLElement, cEle: HTMLElement, codeMirrorUt: CodeMirr
       startTop = getTopByLine(lineNumer);
       scale = (scrollDOM.scrollTop - startTop) / (pMaxScrollLength - startTop);
 
-      const _startEle = cEle.querySelector<HTMLElement>(`[data-line="${lineNumer}"]`);
+      const _startEle = lineElements.get(lineNumer);
 
       if (startTop > 0 && _startEle) {
         startEleOffetTop = _startEle.offsetTop;
@@ -375,7 +379,7 @@ const scrollAuto = (pEle: HTMLElement, cEle: HTMLElement, codeMirrorUt: CodeMirr
     if (endLineScrollTop > pMaxScrollLength || realEleEndPos > cMaxScrollLength) {
       const lineNumer = getLineNumber(pMaxScrollLength, cMaxScrollLength);
 
-      const _startEle = cEle.querySelector<HTMLElement>(`[data-line="${lineNumer}"]`);
+      const _startEle = lineElements.get(lineNumer);
 
       eleStartOffsetTop = _startEle
         ? _startEle.offsetTop - getComputedStyleNum(_startEle, 'margin-block-start')
