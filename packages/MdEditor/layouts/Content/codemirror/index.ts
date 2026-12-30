@@ -202,8 +202,8 @@ export default class CodeMirrorUt {
         break;
       }
       default: {
-        anchor = options.rangeAnchor || options.cursorPos;
-        head = options.rangeHead || options.cursorPos;
+        anchor = options.rangeAnchor ?? options.cursorPos;
+        head = options.rangeHead ?? options.cursorPos;
         pos = options.cursorPos;
       }
     }
