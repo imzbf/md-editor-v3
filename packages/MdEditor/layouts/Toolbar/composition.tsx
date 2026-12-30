@@ -1,4 +1,12 @@
-import { onMounted, inject, ref, ComputedRef, cloneVNode, VNode } from 'vue';
+import {
+  onMounted,
+  onBeforeUnmount,
+  inject,
+  ref,
+  ComputedRef,
+  cloneVNode,
+  VNode
+} from 'vue';
 
 import ToolbarBold from './tools/Bold';
 import ToolbarCatalog from './tools/Catalog';
@@ -49,13 +57,13 @@ import { emitReplace } from '~/utils/replace';
 
 export const useSreenfull = () => {
   const editorId = inject('editorId') as string;
-  const setting = inject('setting') as ComputedRef<SettingType>;
   const updateSetting = inject('updateSetting') as UpdateSetting;
 
   const { editorExtensions, editorExtensionsAttrs } = globalConfig;
   let screenfull = editorExtensions.screenfull!.instance;
   // 是否组件内部全屏标识
   const screenfullMe = ref(false);
+  let active = true;
 
   // 触发器
   const fullscreenHandler = (status?: boolean) => {
@@ -68,32 +76,54 @@ export const useSreenfull = () => {
     }
 
     if (screenfull.isEnabled) {
-      screenfullMe.value = true;
+      const instance = screenfull;
+      const targetStatus = status === undefined ? !instance.isFullscreen : status;
 
-      const targetStatus = status === undefined ? !screenfull.isFullscreen : status;
+      if (targetStatus === instance.isFullscreen) return;
+
       if (targetStatus) {
-        screenfull.request();
+        // 只由发起原生全屏的实例持有该状态；退出由实际 fullscreenchange 确认。
+        if (screenfullMe.value) return;
+        screenfullMe.value = true;
+        Promise.resolve(instance.request()).catch((error) => {
+          if (!instance.isFullscreen) screenfullMe.value = false;
+          if (!active) return;
+          bus.emit(editorId, ERROR_CATCHER, {
+            name: 'fullscreen',
+            message: String(error)
+          });
+        });
       } else {
-        screenfull.exit();
+        Promise.resolve(instance.exit()).catch((error) => {
+          if (!active) return;
+          bus.emit(editorId, ERROR_CATCHER, {
+            name: 'fullscreen',
+            message: String(error)
+          });
+        });
       }
     } else {
       console.error('browser does not support screenfull!');
     }
   };
 
+  const changedEvent = () => {
+    if (!screenfullMe.value) return;
+    const isFullscreen = Boolean(screenfull?.isFullscreen);
+    updateSetting('fullscreen', isFullscreen);
+    if (!isFullscreen) screenfullMe.value = false;
+  };
+
   // 挂载监听事件
   const onScreenfullEvent = () => {
     if (screenfull && screenfull.isEnabled) {
-      screenfull.on('change', () => {
-        if (screenfullMe.value || setting.value.fullscreen) {
-          screenfullMe.value = false;
-          updateSetting('fullscreen');
-        }
-      });
+      screenfull.on('change', changedEvent);
     }
   };
 
   const screenfullLoad = () => {
+    // 组件可能在 CDN 加载完成前已经卸载。
+    if (!active) return;
     // 复制实例
     screenfull = window.screenfull;
     // 重新监听
@@ -123,6 +153,14 @@ export const useSreenfull = () => {
       name: CHANGE_FULL_SCREEN,
       callback: fullscreenHandler
     });
+  });
+
+  onBeforeUnmount(() => {
+    active = false;
+    if (screenfull && screenfull.isEnabled) {
+      screenfull.off('change', changedEvent);
+    }
+    bus.remove(editorId, CHANGE_FULL_SCREEN, fullscreenHandler);
   });
 
   return { fullscreenHandler };
