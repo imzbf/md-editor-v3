@@ -130,3 +130,7 @@ git commit -m "fix(preview): sync anchor when heading id contains emoji #1234"
 git commit -m "fix(deps): bump @vavt/markdown-theme to fix mermaid overflow"
 git commit -m "refactor(build): simplify dts rollup pipeline"
 ```
+
+## 🙏 Acknowledgments
+
+Special thanks to OpenAI for six months of free Codex access through its Codex for Open Source program, and to JetBrains for an open-source development license.
