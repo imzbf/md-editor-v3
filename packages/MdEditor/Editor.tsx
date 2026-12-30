@@ -110,6 +110,7 @@ const Editor = defineComponent({
     const handleUploadImg: UploadImgEvent = (files, callback) => {
       if (props.onUploadImg) return props.onUploadImg(files, callback);
       // 未绑定 @onUploadImg 时无人会回调，及时释放待上传的原始选区。
+      // Vue 3 emit 对非 update: 事件仅匹配 onOnUploadImg / onOnUploadImgOnce，不会匹配连字符键 onOn-upload-img。
       const listeners = instance?.vnode.props;
       if (!listeners?.onOnUploadImg && !listeners?.onOnUploadImgOnce) {
         callback([]);

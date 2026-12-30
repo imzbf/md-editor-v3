@@ -160,6 +160,8 @@ export const handleImagePaste = (
   source: string,
   transform: (url: string) => string | Promise<string>
 ) => {
+  // 剪贴板无纯文本内容时不按图片地址拦截或调用转换函数。
+  if (!source) return false;
   const { view } = editor;
   const { state } = view;
   const { from } = state.selection.main;
