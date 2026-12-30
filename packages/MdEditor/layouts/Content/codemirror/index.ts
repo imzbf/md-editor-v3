@@ -110,6 +110,8 @@ export default class CodeMirrorUt {
 
     const { state } = this.view;
     const insert = state.toText(text);
+    // 全文格式化未产生实际文本变化时跳过事务，保留选区与撤销栈，也避免已超长旧稿被误报 overlength。
+    if (options.replaceAll && insert.eq(state.doc)) return;
     const from = options.replaceAll ? 0 : options.replaceStart;
     const to = options.replaceAll ? state.doc.length : options.replaceEnd;
     // 等待图片转换时用户可能已移走光标或焦点，只写入原位置，保留当前选区。

@@ -1,9 +1,7 @@
 import { globalConfig } from '~/config';
 import CodeMirrorUt from '~/layouts/Content/codemirror';
-import { ERROR_CATCHER } from '~/static/event-name';
 import { InsertContentGenerator, UploadImgCallBackParam } from '~/type';
 import { getGlobalExtension } from '~/utils/dom';
-import bus from '~/utils/event-bus';
 
 export type ToolDirective =
   | 'bold'
@@ -56,7 +54,7 @@ export const directive2flag = async (
   if (/^h[1-6]$/.test(direct)) {
     return handleHeading(direct, codeMirrorUt);
   } else if (direct === 'prettier') {
-    return await handlePrettier(codeMirrorUt, params);
+    return handlePrettier(codeMirrorUt);
   }
 
   switch (direct) {
@@ -140,30 +138,26 @@ const handleHeading = (direct: string, codeMirrorUt: CodeMirrorUt) => {
 /**
  * 处理代码格式化
  */
-const handlePrettier = async (codeMirrorUt: CodeMirrorUt, params: any) => {
+const handlePrettier = async (codeMirrorUt: CodeMirrorUt) => {
   const config = globalConfig.editorExtensions.prettier;
   const prettier = config?.prettierInstance || getGlobalExtension('prettier');
   const markdown =
     config?.parserMarkdownInstance || getGlobalExtension('prettierPlugins')?.markdown;
 
   if (typeof prettier?.format !== 'function' || !markdown) {
-    bus.emit(params.editorId as string, ERROR_CATCHER, {
-      name: 'prettier',
-      message: 'prettier is undefined'
-    });
-    return {
-      text: codeMirrorUt.getValue(),
-      options: { select: false, replaceAll: true }
-    };
+    // 错误与格式化结果都交给发起操作的编辑器处理，失败时不派发全文替换事务。
+    return { error: { name: 'prettier', message: 'prettier is undefined' } };
   }
 
-  return {
-    text: await prettier.format(codeMirrorUt.getValue(), {
+  try {
+    const text: string = await prettier.format(codeMirrorUt.getValue(), {
       parser: 'markdown',
       plugins: [markdown]
-    }),
-    options: { select: false, replaceAll: true }
-  };
+    });
+    return { text, options: { select: false, replaceAll: true } };
+  } catch (error) {
+    return { error: { name: 'prettier', message: String(error), error } };
+  }
 };
 
 const wrappers: Record<string, [string, string, number, number]> = {
