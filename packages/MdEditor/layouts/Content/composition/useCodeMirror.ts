@@ -311,11 +311,10 @@ const useCodeMirror = (props: ContentProps) => {
         if (replaceDisabled()) return;
 
         const applyReplace = async (nextParams: Record<string, unknown>) => {
-          const { text, options } = await directive2flag(
-            direct,
-            codeMirrorUt.value!,
-            nextParams
-          );
+          const { text, options } = await directive2flag(direct, codeMirrorUt.value!, {
+            ...nextParams,
+            editorId
+          });
 
           if (replaceDisabled()) return;
 
