@@ -42,7 +42,8 @@
     "build": "node ./scripts/build.ts",
     "lint": "eslint --ext .ts,.tsx,.vue --fix packages",
     "lint-staged": "lint-staged",
-    "prepare": "husky"
+    "prepare": "husky",
+    "test:browser": "node --test tests/editor.test.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.18.7",
@@ -95,6 +96,7 @@
     "lint-staged": "^16.1.6",
     "mermaid": "^11.11.0",
     "multiparty": "^4.2.3",
+    "playwright-core": "^1.66.1",
     "prettier": "^3.6.2",
     "rollup-plugin-dts": "^6.3.0",
     "sass": "^1.100.0",
