@@ -336,9 +336,8 @@ const useMarkdownIt = (props: ContentPreviewProps, previewOnly: boolean) => {
     }
   );
 
-  watch([html, reRenderEcharts, key], () => {
-    updatedTodo();
-  });
+  // 目录需要测量更新后的标题，等待子组件提交预览 DOM。
+  watch([html, reRenderEcharts, key], updatedTodo, { flush: 'post' });
 
   onMounted(updatedTodo);
 

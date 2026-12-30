@@ -21,6 +21,6 @@ export const getHeadingElement = (
         });
 
   // 同一页面的不同编辑器可以使用相同标题，查询必须限制在绑定的预览中。
-  const preview = root?.getElementById(`${editorId}-preview`);
+  const preview = root?.querySelector(`#${CSS.escape(editorId + '-preview')}`);
   return preview?.querySelector<HTMLElement>(id ? `#${CSS.escape(id)}` : '[id=""]');
 };
