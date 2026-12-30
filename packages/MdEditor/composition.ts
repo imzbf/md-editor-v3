@@ -172,7 +172,10 @@ export const useProvidePreview = (
   );
 
   // 注入代码行号控制
-  provide('showCodeRowNumber', props.showCodeRowNumber);
+  provide(
+    'showCodeRowNumber',
+    computed(() => props.showCodeRowNumber)
+  );
 
   // 注入语言设置
   const usedLanguageText = computed((): StaticTextDefaultValue => {

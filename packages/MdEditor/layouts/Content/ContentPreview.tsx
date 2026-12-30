@@ -24,7 +24,7 @@ const ContentPreview = defineComponent({
     const editorId = inject('editorId') as string;
     const setting = inject('setting') as ComputedRef<SettingType>;
     const previewTheme = inject<ComputedRef<PreviewThemes>>('previewTheme');
-    const showCodeRowNumber = inject<boolean>('showCodeRowNumber');
+    const showCodeRowNumber = inject<ComputedRef<boolean>>('showCodeRowNumber');
 
     // markdown => html
     const { html, key, renderedSource } = useMarkdownIt(props, props.previewOnly);
@@ -41,7 +41,7 @@ const ContentPreview = defineComponent({
       [
         `${prefix}-preview`,
         `${previewTheme?.value}-theme`,
-        showCodeRowNumber && `${prefix}-scrn`
+        showCodeRowNumber?.value && `${prefix}-scrn`
       ].filter(Boolean)
     );
 

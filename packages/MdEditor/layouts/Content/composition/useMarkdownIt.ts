@@ -70,7 +70,7 @@ const useMarkdownIt = (props: ContentPreviewProps, previewOnly: boolean) => {
     'usedLanguageText'
   ) as ComputedRef<StaticTextDefaultValue>;
   // 是否显示行号
-  const showCodeRowNumber = inject('showCodeRowNumber') as boolean;
+  const showCodeRowNumberRef = inject('showCodeRowNumber') as ComputedRef<boolean>;
   const themeRef = inject('theme') as ComputedRef<Themes>;
   const customIconRef = inject('customIcon') as ComputedRef<CustomIcon>;
   const rootRef = inject('rootRef') as ComputedRef<HTMLDivElement>;
@@ -183,7 +183,7 @@ const useMarkdownIt = (props: ContentPreviewProps, previewOnly: boolean) => {
         if (result) {
           const customCodeHighlight = prepareCustomCodeHighlight(result, str, {
             lineHighlightRanges,
-            showLineNumber: showCodeRowNumber
+            showLineNumber: showCodeRowNumberRef.value
           });
           if (customCodeHighlight.shouldReturnDirectly) {
             return customCodeHighlight.html;
@@ -217,10 +217,10 @@ const useMarkdownIt = (props: ContentPreviewProps, previewOnly: boolean) => {
 
       let codeSpan = `<span class="${prefix}-code-block">${codeHtml.replace(/^\n+|\n+$/g, '')}</span>`;
 
-      if (showCodeRowNumber || lineHighlightRanges.length) {
+      if (showCodeRowNumberRef.value || lineHighlightRanges.length) {
         codeSpan = generateCodeBlock(codeHtml, str, {
           lineHighlightRanges,
-          showLineNumber: showCodeRowNumber
+          showLineNumber: showCodeRowNumberRef.value
         });
       }
 
@@ -303,7 +303,8 @@ const useMarkdownIt = (props: ContentPreviewProps, previewOnly: boolean) => {
       toRef(props, 'sanitize'),
       needReRender,
       reRenderRef,
-      languageRef
+      languageRef,
+      showCodeRowNumberRef
     ],
     (_value, _oldValue, onCleanup) => {
       const timer = window.setTimeout(
