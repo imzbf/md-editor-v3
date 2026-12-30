@@ -1,8 +1,8 @@
 import { ComputedRef, inject, nextTick, onMounted, Ref, watch } from 'vue';
-import { SettingType } from '~/type';
-import scrollAuto, { scrollAutoWithScale } from '~/utils/scroll-auto';
 import CodeMirrorUt from '../codemirror';
 import { ContentProps } from '../props';
+import { SettingType } from '~/type';
+import scrollAuto, { scrollAutoWithScale } from '~/utils/scroll-auto';
 
 const useAutoScroll = (
   props: ContentProps,

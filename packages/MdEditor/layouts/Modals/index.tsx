@@ -1,6 +1,6 @@
 import { defineComponent, PropType } from 'vue';
-import { prefix } from '~/config';
 import ClipModal from './Clip';
+import { prefix } from '~/config';
 
 const props = {
   clipVisible: {

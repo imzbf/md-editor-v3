@@ -8,9 +8,9 @@ import {
   nextTick,
   ComputedRef
 } from 'vue';
-import { prefix } from '~/config';
 import { useBarRender } from './composition';
 import { toolbarProps as props } from './props';
+import { prefix } from '~/config';
 
 export default defineComponent({
   name: 'MDEditorToolbar',

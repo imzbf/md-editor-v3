@@ -1,6 +1,6 @@
 import { ComputedRef, inject, nextTick, onMounted, Ref, watch } from 'vue';
-import { SettingType } from '~/type';
 import { ContentPreviewProps } from '../ContentPreview';
+import { SettingType } from '~/type';
 
 export const useRemount = (
   props: ContentPreviewProps,

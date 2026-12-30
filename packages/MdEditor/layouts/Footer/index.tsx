@@ -7,10 +7,10 @@ import {
   inject,
   ComputedRef
 } from 'vue';
-import { allFooter, prefix } from '~/config';
-import { Footers, Themes } from '~/type';
 import MarkdownTotal from './MarkdownTotal';
 import ScrollAuto from './ScrollAuto';
+import { allFooter, prefix } from '~/config';
+import { Footers, Themes } from '~/type';
 
 const props = {
   modelValue: {

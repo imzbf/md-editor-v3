@@ -33,8 +33,8 @@ import {
   X
 } from '@lucide/vue';
 import { Component, PropType, defineComponent, h } from 'vue';
-import { prefix } from '~/config';
 import Github from './Github';
+import { prefix } from '~/config';
 
 export type IconName =
   | 'bold'

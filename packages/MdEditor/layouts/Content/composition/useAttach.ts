@@ -1,8 +1,8 @@
 import { inject, Ref, onMounted } from 'vue';
+import CodeMirrorUt from '../codemirror';
 import { TEXTAREA_FOCUS } from '~/static/event-name';
 import { FocusOption } from '~/type';
 import bus from '~/utils/event-bus';
-import CodeMirrorUt from '../codemirror';
 
 /**
  * 一些附带的设置

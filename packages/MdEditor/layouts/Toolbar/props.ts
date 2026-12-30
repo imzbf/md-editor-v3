@@ -1,4 +1,3 @@
-// eslint-disable-next-line vue/prefer-import-from-vue
 import { LooseRequired } from '@vue/shared';
 import { PropType, ExtractPropTypes } from 'vue';
 import { ToolbarNames } from '~/type';
