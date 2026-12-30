@@ -396,15 +396,20 @@ export const useConfig = (
 
     switch (k) {
       case 'preview': {
-        setting.htmlPreview = false;
-        setting.previewOnly = false;
+        // 关闭未展示的预览时，不影响另一个预览
+        if (realValue || setting.preview) {
+          setting.htmlPreview = false;
+          setting.previewOnly = false;
+        }
 
         break;
       }
 
       case 'htmlPreview': {
-        setting.preview = false;
-        setting.previewOnly = false;
+        if (realValue || setting.htmlPreview) {
+          setting.preview = false;
+          setting.previewOnly = false;
+        }
 
         break;
       }
