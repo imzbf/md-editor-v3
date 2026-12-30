@@ -3,6 +3,7 @@ import {
   reactive,
   watch,
   computed,
+  onBeforeUnmount,
   onMounted,
   provide,
   ref,
@@ -450,6 +451,12 @@ export const useConfig = (
   onMounted(() => {
     bodyOverflowHistory = document.body.style.overflow;
     adjustBody();
+  });
+  // 全屏状态下卸载时，恢复页面滚动
+  onBeforeUnmount(() => {
+    if (setting.pageFullscreen || setting.fullscreen) {
+      document.body.style.overflow = bodyOverflowHistory;
+    }
   });
 
   return [setting, updateSetting];
