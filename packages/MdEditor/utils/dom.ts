@@ -3,6 +3,52 @@ import StrIcon from '~/components/Icon/Str';
 import { prefix } from '~/config';
 import { CustomIcon } from '~/type';
 
+// 全屏实例共享 body 滚动锁；只有最后一个实例退出时才恢复进入全屏前的样式。
+const bodyScrollLocks = new WeakMap<
+  HTMLElement,
+  { count: number; restore: () => void }
+>();
+
+export const lockBodyScroll = () => {
+  const body = document.body;
+  let lock = bodyScrollLocks.get(body);
+
+  if (!lock) {
+    // 分别保存两轴及其优先级，避免覆盖宿主页面原有的 overflow-x/y。
+    const styles = ['overflow-x', 'overflow-y'].map(
+      (property) =>
+        [
+          property,
+          body.style.getPropertyValue(property),
+          body.style.getPropertyPriority(property)
+        ] as const
+    );
+    lock = {
+      count: 0,
+      restore: () => {
+        styles.forEach(([property, value, priority]) =>
+          body.style.setProperty(property, value, priority)
+        );
+      }
+    };
+    bodyScrollLocks.set(body, lock);
+    body.style.overflow = 'hidden';
+  }
+
+  lock.count++;
+  let released = false;
+
+  return () => {
+    if (released) return;
+    released = true;
+
+    if (--lock.count === 0) {
+      lock.restore();
+      bodyScrollLocks.delete(body);
+    }
+  };
+};
+
 /** 获取当前可通过 Tab 访问的控件，避免将焦点移入隐藏或禁用的内容。 */
 export const getFocusableElements = (container: HTMLElement) => {
   return Array.from(

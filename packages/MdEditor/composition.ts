@@ -40,7 +40,7 @@ import {
   EditorProps,
   EditorContext
 } from '~/type';
-import { appendHandler } from '~/utils/dom';
+import { appendHandler, lockBodyScroll } from '~/utils/dom';
 import bus from '~/utils/event-bus';
 import { emitReplace } from '~/utils/replace';
 
@@ -390,7 +390,7 @@ export const useConfig = (
     previewOnly: false
   });
 
-  const cacheSetting = reactive({ ...setting });
+  let previewOnlyFallback = false;
 
   const updateSetting: UpdateSetting = (k, v) => {
     const realValue = v === undefined ? !setting[k] : v;
@@ -416,53 +416,39 @@ export const useConfig = (
       }
 
       case 'previewOnly': {
+        if (realValue === setting.previewOnly) return;
+
         if (realValue) {
-          if (!setting.preview && !setting.htmlPreview) {
-            // 如果没有显示预览模块，则需要手动展示
+          // 仅预览模式临时开启的预览，在退出时才需要还原。
+          previewOnlyFallback = !setting.preview && !setting.htmlPreview;
+          if (previewOnlyFallback) {
             setting.preview = true;
           }
-        } else {
-          if (!cacheSetting.preview) {
-            setting.preview = false;
-          }
-
-          if (!cacheSetting.htmlPreview) {
-            setting.htmlPreview = false;
-          }
+        } else if (previewOnlyFallback) {
+          setting.preview = false;
         }
 
         break;
       }
     }
 
-    cacheSetting[k] = realValue;
     setting[k] = realValue;
   };
 
-  // 将在客户端挂载时获取该样式
-  let bodyOverflowHistory = '';
+  let releaseBodyScroll: (() => void) | undefined;
 
   const adjustBody = () => {
     if (setting.pageFullscreen || setting.fullscreen) {
-      document.body.style.overflow = 'hidden';
+      releaseBodyScroll ??= lockBodyScroll();
     } else {
-      document.body.style.overflow = bodyOverflowHistory;
+      releaseBodyScroll?.();
+      releaseBodyScroll = undefined;
     }
   };
 
-  // 变化是调整一次
-  watch(() => [setting.pageFullscreen, setting.fullscreen], adjustBody);
-  // 进入时若默认全屏，调整一次
-  onMounted(() => {
-    bodyOverflowHistory = document.body.style.overflow;
-    adjustBody();
-  });
-  // 全屏状态下卸载时，恢复页面滚动
-  onBeforeUnmount(() => {
-    if (setting.pageFullscreen || setting.fullscreen) {
-      document.body.style.overflow = bodyOverflowHistory;
-    }
-  });
+  watch(() => setting.pageFullscreen || setting.fullscreen, adjustBody);
+  onMounted(adjustBody);
+  onBeforeUnmount(() => releaseBodyScroll?.());
 
   return [setting, updateSetting];
 };
