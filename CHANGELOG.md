@@ -1,5 +1,124 @@
 <!-- next-release -->
 
+## 7.2.1 (2026-12-31)
+
+### Fixed Bugs
+
+- validate timeline and tree arrays before rendering ([commit a12905e](https://github.com/imzbf/md-editor-v3/commit/a12905e506910b00e53fd9ff2c91a06dfeee3602))
+  - Reject non-array timeline frames and tree node lists before chart
+  - initialization. Cover both editor and standalone preview rendering.
+  - Refs GHSA-m435-3g3x-79j5
+
+- skip image URL conversion for empty clipboard text ([commit bc47af1](https://github.com/imzbf/md-editor-v3/commit/bc47af1585c3371355ed244e43969f5440b14b55))
+
+- reuse validated preview anchors for scroll sync ([commit 7cea677](https://github.com/imzbf/md-editor-v3/commit/7cea6775da323a3f4c9041b254ce2b4aae858a77))
+
+- skip hidden and unavailable headings ([commit 7fae3c4](https://github.com/imzbf/md-editor-v3/commit/7fae3c496097f6d40538217acacdcb657e9c6a4f))
+
+- support image zoom in detached and shadow roots ([commit a0d1729](https://github.com/imzbf/md-editor-v3/commit/a0d1729b1bcd02d5e330c544a0ca543ead763f0e))
+
+- discard stale and unchanged Prettier results ([commit 1766e6e](https://github.com/imzbf/md-editor-v3/commit/1766e6ea21325ec14c19a2eca30fbd6229fa8c3c))
+
+- coordinate native fullscreen requests across editors ([commit f0503f3](https://github.com/imzbf/md-editor-v3/commit/f0503f3916acd444599fdc8ee6d76260514609cd))
+
+- release native fullscreen on actual browser exit ([commit 0a11682](https://github.com/imzbf/md-editor-v3/commit/0a116826f436bc50bf837c91782d08a1662a8e8f))
+  - Bind fullscreen state to the editor that requested native fullscreen and handle external fullscreen changes and toolbar unmount without leaving a stale scroll lock.
+
+- preserve fullscreen scroll locks and preview-only state ([commit 524df24](https://github.com/imzbf/md-editor-v3/commit/524df246c5ca99b9b602dc449c14e88884f05f21))
+  - Share scroll ownership across fullscreen editor instances and restore the host overflow styles only when the last instance exits. Track temporarily opened preview state so explicit no-op closes and preview-only transitions preserve the user's layout.
+
+- keep the preview when a closed preview is closed again ([commit e3f94bb](https://github.com/imzbf/md-editor-v3/commit/e3f94bbd30cda7217f433bfbd7511a20d19caabb))
+  - togglePreview(false) also closed the HTML preview, and
+  - toggleHtmlPreview(false) also closed the Markdown preview.
+
+- call onError when Prettier is not available ([commit 7e837b3](https://github.com/imzbf/md-editor-v3/commit/7e837b3b26975250e859ab143e43cd5ee49e73d9))
+  - The error was sent without the id of the editor, so no handler received it.
+
+- accept 0 as the start or end of the range in focus() ([commit 5cbc7a7](https://github.com/imzbf/md-editor-v3/commit/5cbc7a75b0393611b96c00e98826a1ca2d687ec3))
+  - rangeAnchor: 0 and rangeHead: 0 were replaced by cursorPos.
+
+- let the page scroll again after unmounting in fullscreen ([commit c66d40a](https://github.com/imzbf/md-editor-v3/commit/c66d40ad7caf4da3d52d0ea5fa377bafff40b3fe))
+  - Fullscreen sets overflow: hidden on the body, which was only reset when
+  - fullscreen was turned off, not when the editor was unmounted.
+
+- preserve edits across input, paste and preview updates ([commit 6240f04](https://github.com/imzbf/md-editor-v3/commit/6240f04348dcfe00f9b535d9867160eb09b22e75))
+  - Keep controlled values, composition limits and save snapshots in sync.
+  - Track pending image inserts and task positions across document changes.
+  - Fix heading navigation, synchronized scrolling and image zoom recovery.
+
+- lift the limit when maxLength is removed ([commit eb833bf](https://github.com/imzbf/md-editor-v3/commit/eb833bf15fbc943b0eeaba46ca7ffc53b5cd966a))
+  - Setting maxLength back to undefined kept the old limit. With maxLength set,
+  - input events without text, such as deletions, also threw an error.
+
+- do not start an image upload when pasting other files ([commit 89625f3](https://github.com/imzbf/md-editor-v3/commit/89625f3558caec7e0dbd695bc663e8ab37649fb6))
+  - Pasting a file that is not an image called onUploadImg with an empty list
+  - and dropped the text that came with it. Only images start an upload now. The
+  - text is pasted as usual, and without text the selection stays as it is.
+
+- escape quotes in the title of uploaded images ([commit e0e4b31](https://github.com/imzbf/md-editor-v3/commit/e0e4b312b247ece85a769ffbc1f18d6df9179092))
+  - A single quote in the title passed to the onUploadImg callback ended the
+  - title early, so the image was shown as plain text. Escape single quotes and
+  - backslashes.
+
+- allow shortening a document that is longer than maxLength ([commit 7bfa067](https://github.com/imzbf/md-editor-v3/commit/7bfa0677517bb8d65ae4b091bedcb006c38106d3))
+  - Every change that left the document above maxLength was dropped, including
+  - deletions. A document loaded above the limit could not be cut down step by
+  - step. Accept changes that make it shorter.
+
+- keep task checkboxes working after the preview is rebuilt ([commit 79ce5cf](https://github.com/imzbf/md-editor-v3/commit/79ce5cfa4184022e6a37bcd0ae5e68e68df29191))
+  - Hiding and showing the preview, or calling rerender(), creates new nodes, but
+  - the click handlers of the task checkboxes were only attached when the html
+  - changed. Attach them again in both cases. Image zoom had the same problem
+  - after rerender().
+
+- remove stale entries when headings share the same text ([commit 8e5909e](https://github.com/imzbf/md-editor-v3/commit/8e5909ec25c968c8fde0580775e9cd319f70036c))
+  - The catalog used level and text as the key, so headings with the same text
+  - had duplicate keys and Vue kept old entries after an edit. Add the heading
+  - index to the key.
+
+- always resolve the html promise passed to onSave ([commit 326ae71](https://github.com/imzbf/md-editor-v3/commit/326ae711ab9175ae57786f40ee8f39a0fd979f03))
+  - The promise waits for the next build event when no build is known to be
+  - finished. The first build event was sent before the editor listened for it,
+  - and no event was sent when the new text rendered to the same html. Saving an
+  - unedited document or after typing a line break left the promise pending.
+
+- keep syncing after the editor was scrolled past the rendered content ([commit 7fd5dd4](https://github.com/imzbf/md-editor-v3/commit/7fd5dd46e96a100ae31efb16060ac44123c894a7))
+
+- add ids to headings inside quotes, lists and admonitions ([commit 71b02b0](https://github.com/imzbf/md-editor-v3/commit/71b02b0acde85ec4fbc6f999fac211ea99965b56))
+
+- do not add a blank line when checking a task in a CRLF document ([commit bd94e52](https://github.com/imzbf/md-editor-v3/commit/bd94e52f7d3775bbf99c313c8af1f5155ab824c6))
+
+- keep the current line when pasting code from VS Code ([commit a0904a2](https://github.com/imzbf/md-editor-v3/commit/a0904a28466a848ffc0126a287e0e3aa38eaa6e7))
+
+- preserve image pastes and correct Mermaid and KaTeX parsing ([commit afba982](https://github.com/imzbf/md-editor-v3/commit/afba982782d737baa0a6b6bf8dd3976c90f66879))
+  - Track the original paste selection and fall back to the clipboard text
+  - when URL conversion fails. Ignore code examples and stale paste results.
+  - Check nested diagram fences and respect escaped math delimiters.
+
+- render several block formulas on the same line ([commit fc9ded8](https://github.com/imzbf/md-editor-v3/commit/fc9ded88006ad1a3a89660393f21926e2e8e9d2b))
+
+- render diagrams in tilde fences and with spaces around the language ([commit d7c4904](https://github.com/imzbf/md-editor-v3/commit/d7c4904204df2310644c60e518e1e94b4a207c0b))
+
+- transform every pasted image link in place ([commit e4d0b05](https://github.com/imzbf/md-editor-v3/commit/e4d0b058283172b5e99beee4db250c92bb3b3339))
+
+- validate maxLength against the resulting document ([commit 1014845](https://github.com/imzbf/md-editor-v3/commit/1014845e01200eb70c96890a26ec0bc0176013e6)) [#1040](https://github.com/imzbf/md-editor-v3/issues/1040)
+
+- leave the next line untouched when a selection ends at its start ([commit 7823939](https://github.com/imzbf/md-editor-v3/commit/78239397cfd52f8c35d0037868d08cd74f509600))
+
+### Others
+
+- chore(release): 7.2.1 ([commit 1425395](https://github.com/imzbf/md-editor-v3/commit/1425395e53ebef22ab699d1d7c857b45365cbbee))
+
+- test(editor): cover fullscreen, preview and formatting regressions ([commit c7c6ab2](https://github.com/imzbf/md-editor-v3/commit/c7c6ab2502bd93ec3e65f0261614d53274f73c47))
+
+- style(editor): clean up import order and lint warnings ([commit cd11d04](https://github.com/imzbf/md-editor-v3/commit/cd11d040ba536f41683f27dc82f1af0cec903946))
+
+- docs(readme): acknowledge OpenAI and JetBrains support ([commit 1783f9d](https://github.com/imzbf/md-editor-v3/commit/1783f9d350c6e966940c780d581483fcd054d1e4))
+
+**Full Changelog**: [v7.2.0...v7.2.1](https://github.com/imzbf/md-editor-v3/compare/v7.2.0...v7.2.1)
+
+---
+
 ## 7.2.0 (2026-12-19)
 
 ### Fixed Bugs
