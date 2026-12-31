@@ -9,7 +9,7 @@
 - **类型**：`string`
 - **默认值**：`''`
 
-  编辑的内容。
+  Markdown 内容。使用 `v-model` 同步编辑结果。外部更新 `modelValue` 时，编辑器会载入新内容，不会为这次更新再次触发 `onChange`。
 
   ```vue
   <MdEditor v-model="xxx" />
@@ -180,9 +180,11 @@
 ### 🎱 mdHeadingId
 
 - **类型**：`MdHeadingId`
-- **默认值**：`({ text }) => text`
+- **默认值**：标题文本，重名时自动追加数字后缀
 
-  构造标题`ID`的生成方式。
+  从 7.2.1 开始，引用、列表和提示块中的标题也会生成 ID。默认规则会保留所有原始标题名。例如，三个标题依次为 `A`、`A`、`A-1` 时，对应的 ID 是 `A`、`A-2`、`A-1`。
+
+  自定义函数的返回值会直接用作 ID。请确保它在文档中唯一，可以使用从 1 开始的 `index`。
 
   ```vue
   <template>
@@ -296,7 +298,7 @@
 - **类型**：`boolean`
 - **默认值**：`false`
 
-  是否关闭编辑器默认的放大功能
+  设为 `true` 可关闭图片放大。默认启用的图片放大也支持 Shadow DOM 和挂载到页面前创建的预览容器。
 
   ```vue
   <MdEditor noImgZoomIn />
@@ -489,7 +491,7 @@ defineProps<{
 - **类型**：`boolean`
 - **默认值**：`false`
 
-  页面内全屏。
+  初始是否在页面内全屏显示编辑器。
 
 ---
 
@@ -593,7 +595,7 @@ defineProps<{
 - **类型**：`boolean`
 - **默认值**：`false`
 
-  是否禁用 Prettier 对 Markdown 内容的格式化。设置为`true`时禁用。
+  设为 `true` 可禁用 Prettier 格式化。如果格式化期间文档已被编辑，或结果与原文相同，编辑器会跳过替换并保留当前选区。
 
 ---
 
@@ -650,7 +652,7 @@ defineProps<{
 - **类型**：`boolean`
 - **默认值**：`true`
 
-  默认左右同步滚动状态。
+  设置编辑区与预览区是否默认同步滚动。预览更新有延迟时，编辑器会跳过失效的行号，在预览更新后继续同步。
 
 ---
 
@@ -706,7 +708,9 @@ defineProps<{
 - **类型**：`number`
 - **默认值**：`undefined`
 
-  原生属性，文本区域允许的最大字符数。
+  按每次编辑后的全文长度校验输入、粘贴和格式化。替换选区时会先扣除被替换的内容。使用输入法时，编辑器在确认输入后校验。如果输入超限，会恢复原文和选区，并通过 `onError` 报告 `overlength`。
+
+  通过 `modelValue` 载入的超长文档会完整保留。超过上限时，仍可分次删除或替换为更短的内容。设为 `undefined` 可取消限制，`0` 表示上限为零。
 
 ---
 
@@ -715,7 +719,7 @@ defineProps<{
 - **类型**：`boolean`
 - **默认值**：`false`
 
-  是否启用自动识别粘贴代码类别，目前仅支持从`vscode`复制的内容。
+  启用后，编辑器根据 VS Code 的剪贴板信息为粘贴的代码添加带语言标记的代码块。只替换选区，未选中时插入到光标处。粘贴到行内代码或代码块中时保留原文。
 
 ---
 
@@ -790,7 +794,9 @@ defineProps<{
 - **类型**：`(imgUrl: string) => string | Promise<string>`
 - **默认值**：`t => t`
 
-  转换图片链接
+  粘贴 Markdown 时逐个转换图片地址，保留原位置、描述、标题和周围的文本。将地址粘贴到 `![描述](` 后也会触发转换。普通链接、代码示例和空剪贴板文本会被跳过。
+
+  如果任一转换抛错或返回的 Promise 被拒绝，编辑器会粘贴整段原文。等待期间若原选区已被改写或文档已被替换，编辑器会丢弃这次结果。
 
 ---
 
@@ -984,7 +990,7 @@ defineProps<{
 
 - **类型**：`(v: string) => void`
 
-  内容变化事件（当前与`textarea`的`oninput`事件绑定，每输入一个单字即会触发）。
+  回调接收更新后的 Markdown。设置 `maxLength` 后，`MdEditor` 会在输入法确认且长度校验通过后提交输入结果。`MdPreview` 启用任务列表交互后，切换复选框也会触发此事件。
 
 ---
 
@@ -992,7 +998,7 @@ defineProps<{
 
 - **类型**：`(h: string) => void`
 
-  html 变化回调事件，用于获取预览 html 代码。
+  获取预览渲染出的 HTML。保存时需要与 Markdown 对应的 HTML，请使用 `onSave` 的第二个参数。
 
 ---
 
@@ -1020,23 +1026,25 @@ defineProps<{
 
 - **类型**：`(v: string, h: Promise<string>) => void`
 
-  保存事件，快捷键与保存按钮均会触发。
+  保存快捷键、保存按钮和 `triggerSave()` 均会触发。`v` 是保存时的 Markdown，`h` 返回同一份 Markdown 渲染并经 `sanitize` 处理的 HTML。即使尚未编辑、预览仍在等待更新或生成的 HTML 没有变化，也无需等待下一次预览刷新。渲染失败时 `h` 会被拒绝。
 
   ```vue
   <template>
-    <MdEditor @onSave="onSave" />
+    <MdEditor v-model="text" @onSave="onSave" />
   </template>
 
   <script setup>
+  import { ref } from 'vue';
   import { MdEditor } from 'md-editor-v3';
   import 'md-editor-v3/lib/style.css';
 
-  const onSave = (v, h) => {
-    console.log(v);
-
-    h.then((html) => {
-      console.log(html);
-    });
+  const text = ref('# Hello Editor');
+  const onSave = async (v, h) => {
+    try {
+      console.log(v, await h);
+    } catch (error) {
+      console.error(error);
+    }
   };
   </script>
   ```
@@ -1047,7 +1055,9 @@ defineProps<{
 
 - **类型**：`(files: Array<File>, callback: (urls: string[] | { url: string; alt: string; title: string }[]) => void) => void`
 
-  上传图片事件，弹窗会等待上传结果，务必将上传后的 urls 作为 callback 入参回传。
+  上传完成后调用一次 `callback`，按文件顺序传入图片地址或包含 `url`、`alt`、`title` 的对象。直接传入原始 `title`，编辑器会转义单引号、反斜杠和 `&`。调用 `callback([])` 可结束等待并保留选区。
+
+  粘贴文件时，只有图片会触发上传。上传结果跟随开始时的插入位置，移动光标不会改变插入位置。若原选区已被改写或文档已替换，结果会被丢弃。
 
   ```vue
   <template>
@@ -1086,7 +1096,7 @@ defineProps<{
 
     // 方式二
     // callback(
-    //   res.map((item: any) => ({
+    //   res.map((item) => ({
     //     url: item.data.url,
     //     alt: 'alt',
     //     title: 'title'
@@ -1102,7 +1112,7 @@ defineProps<{
 
 - **类型**：`(err: InnerError) => void`
 
-  捕获执行错误事件，包括 `Cropper`、`fullscreen`、`prettier` 实例未加载完成时的操作、输入内容超出限制长度、`mermaid` 渲染错误，以及 `echarts` 的解析、清洗或渲染错误。
+  报告裁剪、全屏、格式化、输入超长以及 Mermaid 和 ECharts 渲染错误。Prettier 或 Markdown 解析插件不可用、格式化失败时，只有发起操作的编辑器会收到 `name: 'prettier'`，原文和选区保持不变。
 
   ```ts
   export interface InnerError {
@@ -1210,7 +1220,7 @@ defineProps<{
 
 ```vue
 <template>
-  <MdEditor ref="editorRef" />
+  <MdEditor ref="editorRef" v-model="text" />
 </template>
 
 <script setup lang="ts">
@@ -1223,6 +1233,7 @@ import type { ExposeParam } from 'md-editor-v3';
 
 import 'md-editor-v3/lib/style.css';
 
+const text = ref('# Hello Editor');
 const editorRef = ref<ExposeParam>();
 
 onMounted(() => {
@@ -1294,7 +1305,7 @@ onMounted(() => {
 
 ### 💻 togglePageFullscreen
 
-切换页面内全屏。
+切换页面内全屏。多个编辑器同时全屏时，最后一个实例退出全屏或卸载后，页面才会恢复原来的滚动设置。
 
 ```js
 editorRef.value?.togglePageFullscreen(true);
@@ -1306,7 +1317,7 @@ editorRef.value?.togglePageFullscreen(true);
 
 ### 🖥 toggleFullscreen
 
-切换屏幕全屏。
+请在点击等用户操作中调用，切换浏览器原生全屏。无需显示工具栏或预先加载脚本。同一页面只有发起请求的编辑器能控制本次全屏。按 Esc 退出后，编辑器会同步浏览器的实际状态。
 
 ```js
 editorRef.value?.toggleFullscreen(true);
@@ -1318,7 +1329,7 @@ editorRef.value?.toggleFullscreen(true);
 
 ### 📖 togglePreview
 
-切换是否显示预览。
+切换 Markdown 预览。打开时会关闭 HTML 预览。Markdown 预览已关闭时，再调用 `togglePreview(false)` 会保持 HTML 预览的状态。
 
 ```js
 editorRef.value?.togglePreview(true);
@@ -1330,7 +1341,7 @@ editorRef.value?.togglePreview(true);
 
 ### 📖 togglePreviewOnly
 
-切换仅预览状态。
+切换仅预览模式。进入时沿用当前的 Markdown 或 HTML 预览。如果两种预览均已关闭，编辑器会临时打开 Markdown 预览，退出时恢复为仅编辑模式。
 
 ```js
 editorRef.value?.togglePreviewOnly(true);
@@ -1342,7 +1353,7 @@ editorRef.value?.togglePreviewOnly(true);
 
 ### 📼 toggleHtmlPreview
 
-切换是否显示 html 预览。
+切换 HTML 预览。打开时会关闭 Markdown 预览。HTML 预览已关闭时，再调用 `toggleHtmlPreview(false)` 会保持 Markdown 预览的状态。
 
 ```js
 editorRef.value?.toggleHtmlPreview(true);
@@ -1402,14 +1413,13 @@ editorRef.value?.insert((selectedText) => {
 
 ### 🎯 focus
 
-手动聚焦输入框。
+聚焦编辑区。省略参数时沿用上次失焦时的位置，`'start'` 和 `'end'` 分别定位到文档开头和末尾。`rangeAnchor` 和 `rangeHead` 都可以为 `0`，省略的端点默认为 `cursorPos`。
 
 ```ts
 import type { FocusOption } from 'md-editor-v3';
 
-const option: FocusOption | undefined = 'start';
-
-// 聚焦时光标的位置，不提供默认上次失焦时的位置
+// 在内容为 Hello 的文档中选中 Hel
+const option: FocusOption = { cursorPos: 3, rangeAnchor: 0, rangeHead: 3 };
 editorRef.value?.focus(option);
 ```
 
@@ -1431,7 +1441,7 @@ type FocusOption =
 
 ### ✒️ rerender
 
-手动重新渲染内容。
+重新渲染预览。调用 `rerender()` 或重新打开预览后，已启用的任务复选框和图片放大功能仍然可用。
 
 ```js
 editorRef.value?.rerender();
@@ -1471,7 +1481,7 @@ editorRef.value?.domEventHandlers({
 
 ### 🎛 execCommand
 
-通过触发器向编辑器插入内容。
+执行编辑命令。标题、引用、列表和任务列表等整行操作按选区覆盖的行处理。选区恰好结束在下一行行首时，该行保持不变。
 
 ```js
 editorRef.value?.execCommand('bold');
@@ -1848,6 +1858,8 @@ config({
 
 使用 `editorExtensions` 配置扩展实例和资源地址。若应用已通过 `<script>` 引入扩展，编辑器只会复用 `id`、解析后的 `src`、脚本类型和 `noModule` 均匹配的脚本。
 
+从 7.2.1 开始，默认全屏使用内置的 `screenfull`。如需指定版本，可通过 `screenfull.instance` 注入实例或通过 `screenfull.js` 指定自托管脚本。
+
 ```typescript
 import { config } from 'md-editor-v3';
 
@@ -1935,10 +1947,11 @@ export interface EditorExtensions {
 - tooltip 固定使用 `renderMode: 'richText'`，HTML 字符串作为文本绘制；文档中的 `renderMode: 'html'` 不会恢复 HTML tooltip。
 - 转义 `toolbox.feature.dataView` 的 `title` 和 `lang` 文案，并校验按钮颜色，包括从工具箱和顶层配置继承的值。
 - 内置 `dataset.transform` 的 `filter` 和 `echarts:filter` 条件中出现 `reg` 时，整个图表配置会被拒绝。此规则也适用于 `and`、`or` 和 `not` 中的嵌套条件。`dataset.source` 中名为 `reg` 的数据字段不受影响。
+- 从 7.2.1 开始，根配置的时间轴 `options`、`treemap` 和 `sunburst` 系列的 `data`、`levels` 以及各层节点的 `children` 都必须是数组。字段缺失或值为 `null`、`undefined` 时跳过检查。其他非数组值会导致整个图表在初始化前被拒绝。
 - 限制标题的 `link` / `sublink` 及 treemap、sunburst 节点的 `link`，包括从顶层继承的链接。允许 HTTP(S)、`mailto:`、`tel:` 和相对地址，移除 `javascript:` 等其他协议。
 - 同样处理 `baseOption`、时间轴 `options` 和 `media[].option`，保留已识别的普通系列及 `dataset.source` 中的业务数据。
 
-混合图表中，增量系列若省略 `type`（或传入空值）且没有可识别的 `id`，其 `link` 也会受树图协议限制。需要保留普通系列中的同名业务字段时，请提供明确的 `type` 或稳定的 `id`。
+如果图表中包含 `treemap` 或 `sunburst`，编辑器也会按树图规则检查 `type` 缺失或为空、且没有可识别 `id` 的增量系列。需要保留普通系列中的同名业务字段时，请提供明确的 `type` 或稳定的 `id`。
 
 `sanitize` 处理 Markdown 生成的 HTML，无法覆盖 ECharts 在悬浮或点击时另行创建的 DOM。仅覆盖 `parseOption` 或 `echartsConfig` 会继续保留默认渲染防护；应用中的函数回调仍属于受信任代码。
 
@@ -2518,6 +2531,8 @@ const toolbars = ['bold', 0, 'github'];
 
 ### 🐻 MdCatalog
 
+默认按关联预览中实际生成的标题 ID 导航。与预览同步时，目录高亮会跳过隐藏或尚未渲染的标题。为 `MdCatalog` 显式设置 `mdHeadingId` 时，请与关联的编辑器或预览组件使用相同的函数。
+
 - **props**
   - **editorId**: `string`，必须，对应编辑器的`id`，在内部注册目录变化监听事件。
   - **class**: `string`，非必须，目录组件最外层类名。
@@ -2549,11 +2564,11 @@ import 'md-editor-v3/lib/style.css';
 
 const state = reactive({
   theme: 'dark',
-  text: '标题',
+  text: '## 标题\n\n> ## 标题',
   id: 'my-editor',
 });
 
-const scrollElement = document.documentElement;
+const scrollElement = 'html';
 </script>
 ```
 

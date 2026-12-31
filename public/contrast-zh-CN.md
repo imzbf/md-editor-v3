@@ -1,4 +1,26 @@
-下面仅列举不兼容的内容，兼容内容不作展示。
+本页列出升级时可能需要调整的配置和用法。
+
+## 🔒 从 7.2.0 升级到 7.2.1
+
+### 📊 ECharts 数组校验
+
+使用默认的 `editorExtensions.echarts.sanitizeOption` 时，请检查 Markdown 图表和 `echartsConfig` 返回的配置。
+
+- 根配置的时间轴 `options` 应为帧数组。只有一帧时也要使用数组。
+- `treemap` 和 `sunburst` 系列的 `data`、`levels` 以及每一层节点的 `children` 应为数组。此规则也适用于 `baseOption`、时间轴帧和 `media[].option` 中继承了系列类型的配置。
+
+未使用的字段可省略或设为 `null`。传入其他非数组值时，`MdEditor` 和 `MdPreview` 会在初始化前停止渲染该图表，保留转义后的源码。`MdEditor` 还会通过 `onError` 报告 `name: 'echarts'`。如果自行实现了 `sanitizeOption`，需在自定义函数中处理这些校验。
+
+参见[时间轴与矩形树图示例](https://imzbf.github.io/md-editor-v3/zh-CN/syntax#%F0%9F%93%8A%20Echarts)。
+
+### 🎱 标题锚点
+
+默认生成器会为重名标题追加数字后缀，也会为引用、列表和提示块里的标题生成 ID。请核对指向重名标题的链接。自定义 `mdHeadingId` 时，请确保返回值唯一。
+
+### 📋 输入和粘贴回调
+
+- 设置 `maxLength` 后，输入法的候选文本不会逐次触发 `onChange`。请使用确认并通过长度校验后的值。
+- 粘贴多张 Markdown 图片时，`transformImgUrl` 会为每个地址调用一次。请让每次调用独立返回对应的地址。粘贴的文件中没有图片时，不再以空数组调用 `onUploadImg`。
 
 ## 🔒 从 7.1.2 升级到 7.2.0
 

@@ -16,7 +16,11 @@
 
 ```markdown
 ## 标题
+
+> ## 标题
 ```
+
+引用、列表和提示块中的标题也会生成锚点。上例使用默认的 `mdHeadingId` 时，两个标题的 ID 分别为 `标题` 和 `标题-1`。
 
 ---
 
@@ -307,11 +311,30 @@ $$
 \[\xrightarrow[under]{over}\]
 ```
 
+同一行可以包含多组 `$$…$$` 或 `\[…\]`，每组按行内公式解析。需要独立显示时，让公式单独占行。公式里的 `\$` 表示美元符号，不会提前结束公式。
+
+$$a^2$$ + $$b^2$$ = $$c^2$$
+
+```markdown
+$$a^2$$ + $$b^2$$ = $$c^2$$
+
+$\$5 + \$3 = \$8$
+```
+
 更多公式示例参考：[https://katex.org/docs/supported.html](https://katex.org/docs/supported.html)
 
 ---
 
 ## 🐵 图表
+
+Mermaid 支持反引号和波浪线围栏，语言名 `mermaid` 前后可以留空格。在引用或列表中也需要正确闭合围栏，图表才会渲染。
+
+```markdown
+> ~~~ mermaid
+> flowchart LR
+>   A --> B
+> ~~~
+```
 
 ```mermaid
 ---
@@ -381,7 +404,7 @@ failure、danger、bug、example、quote、hint、caution、error、attention
 
 从 v7.x 开始，默认解析器使用 `JSON5.parse`，且顶层必须是对象。支持未加引号的属性名、单引号字符串、注释和尾随逗号等 JSON5 数据语法。JSON5 只解析数据，因此不支持函数、变量引用、`new` 或调用表达式。
 
-支持反引号或波浪线围栏（如 `~~~echarts`），也支持列表和引用中的代码块；只有围栏正确闭合后才初始化图表。
+支持反引号和波浪线围栏，语言名 `echarts` 前后可以留空格（如 `~~~ echarts`）。列表和引用中的图表也要在围栏正确闭合后才会初始化。
 
 默认渲染防护会将 tooltip 设为 `richText`，HTML formatter 作为文本显示；同时转义数据视图文案并限制图表链接协议。`baseOption`、时间轴和 media 配置也遵循这些规则。
 
@@ -389,23 +412,31 @@ failure、danger、bug、example、quote、hint、caution、error、attention
 
 `parseOption` 仅负责解析，更换解析器不会关闭渲染防护；仅对完全可信的文档才可覆盖 `editorExtensions.echarts.sanitizeOption`。详见 [ECharts 配置与渲染防护](https://imzbf.github.io/md-editor-v3/zh-CN/api#%F0%9F%A5%A0%20editorExtensions)。
 
+从 7.2.1 开始，时间轴 `options`、矩形树图（`treemap`）和旭日图（`sunburst`）的 `data`、`levels` 以及各层节点的 `children` 都应使用数组。下面的示例通过相同的 `id` 让两帧沿用 `baseOption` 中的系列类型。点击时间轴上的 Q1 和 Q2 可以切换数据。
+
 ```echarts
 {
-  tooltip: {
-    trigger: 'axis'
+  baseOption: {
+    timeline: { axisType: 'category', data: ['Q1', 'Q2'] },
+    color: ['#3562a1', '#14796b'],
+    series: [{
+      id: 'sales',
+      type: 'treemap',
+      levels: [{ itemStyle: { gapWidth: 4 } }, { itemStyle: { gapWidth: 2 } }],
+      label: { formatter: '{b}  {c}' },
+      breadcrumb: { show: false },
+      bottom: 60
+    }]
   },
-  xAxis: {
-    type: 'category',
-    data: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-  },
-  yAxis: {
-    type: 'value'
-  },
-  series: [
-    {
-      data: [150, 230, 224, 218, 135, 147, 260],
-      type: 'line'
-    }
+  options: [
+    { series: [{ id: 'sales', data: [
+      { name: '线上', children: [{ name: '网页', value: 30 }, { name: '应用', value: 20 }] },
+      { name: '门店', value: 50 }
+    ] }] },
+    { series: [{ id: 'sales', data: [
+      { name: '线上', children: [{ name: '网页', value: 45 }, { name: '应用', value: 35 }] },
+      { name: '门店', value: 20 }
+    ] }] }
   ]
 }
 ```
@@ -413,21 +444,27 @@ failure、danger、bug、example、quote、hint、caution、error、attention
 ````markdown
 ```echarts
 {
-  tooltip: {
-    trigger: 'axis'
+  baseOption: {
+    timeline: { axisType: 'category', data: ['Q1', 'Q2'] },
+    color: ['#3562a1', '#14796b'],
+    series: [{
+      id: 'sales',
+      type: 'treemap',
+      levels: [{ itemStyle: { gapWidth: 4 } }, { itemStyle: { gapWidth: 2 } }],
+      label: { formatter: '{b}  {c}' },
+      breadcrumb: { show: false },
+      bottom: 60
+    }]
   },
-  xAxis: {
-    type: 'category',
-    data: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-  },
-  yAxis: {
-    type: 'value'
-  },
-  series: [
-    {
-      data: [150, 230, 224, 218, 135, 147, 260],
-      type: 'line'
-    }
+  options: [
+    { series: [{ id: 'sales', data: [
+      { name: '线上', children: [{ name: '网页', value: 30 }, { name: '应用', value: 20 }] },
+      { name: '门店', value: 50 }
+    ] }] },
+    { series: [{ id: 'sales', data: [
+      { name: '线上', children: [{ name: '网页', value: 45 }, { name: '应用', value: 35 }] },
+      { name: '门店', value: 20 }
+    ] }] }
   ]
 }
 ```

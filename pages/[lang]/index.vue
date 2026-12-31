@@ -31,10 +31,8 @@
       </MdEditor>
       <br />
       <span class="tips-text">
-        {{ tips
-        }}<a href="https://github.com/imzbf/md-editor-extension/tree/develop/packages/v3/components" target="_blank"
-          >components</a
-        >
+        {{ tips }}
+        <a href="https://github.com/imzbf/md-editor-extension/tree/develop/packages/v3/components" target="_blank">components</a>
       </span>
     </div>
   </div>
@@ -45,7 +43,7 @@ import { isMobile } from '@vavt/util';
 import { Emoji, Mark, ExportPDF } from '@vavt/v3-extension';
 import { MdEditor } from 'md-editor-v3';
 import type { ExposeParam, ToolbarNames } from 'md-editor-v3';
-import { computed, reactive, watch, ref, onMounted } from 'vue';
+import { computed, reactive, watch, ref, onMounted, onBeforeUnmount } from 'vue';
 import { DESCRIPTION_CN, DESCRIPTION_EN, KEYWORDS_CN, KEYWORDS_EN, SITE_NAME_CN, SITE_NAME_EN } from '~/config';
 import TimeNow from '@/components/TimeNow/index.vue';
 import { useStore } from '@/store';
@@ -79,7 +77,8 @@ const state = reactive<{
   text: store.lang === 'zh-CN' ? mdCN : mdEN,
   modalVisible: false,
   modalFullscreen: false,
-  toolbars,
+  // 挂载后再按屏幕尺寸加载工具栏，避免弹窗在服务端和客户端生成不同的节点。
+  toolbars: [],
   inputBoxWidth: '50%',
   floatingToolbars: ['bold', 'underline'],
 });
@@ -126,9 +125,14 @@ const uploadImg = async (files: Array<File>, callback: (urls: string[]) => void)
   callback(res.map((item: any) => item.data.url));
 };
 
+let mobileLayout: boolean | undefined;
+
 const changeLayout = () => {
-  if (isMobile()) {
-    // 在移动端不现实分屏预览，要么编辑，要么仅预览
+  const mobile = isMobile();
+  if (mobileLayout === mobile) return;
+  mobileLayout = mobile;
+
+  if (mobile) {
     state.toolbars = ['previewOnly', ...toolbars.filter((item) => !(['preview', 'previewOnly'] as any).includes(item))];
     state.inputBoxWidth = '100%';
     editorRef.value?.togglePreview(false);
@@ -154,16 +158,12 @@ useHead({
 });
 
 onMounted(() => {
-  editorRef.value?.on('previewOnly', (v) => {
-    if (isMobile()) {
-      if (!v) {
-        editorRef.value?.togglePreview(false);
-      }
-    }
-  });
-
   changeLayout();
   window.addEventListener('resize', changeLayout);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', changeLayout);
 });
 </script>
 

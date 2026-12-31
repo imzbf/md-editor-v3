@@ -16,7 +16,11 @@ The same issue applies to other inline syntaxes (such as italics, etc.). Please 
 
 ```markdown
 ## Heading
+
+> ## Heading
 ```
+
+Headings in blockquotes, lists and admonitions also get anchors. With the default `mdHeadingId`, the two IDs above are `Heading` and `Heading-1`.
 
 ---
 
@@ -307,11 +311,30 @@ $$
 \[\xrightarrow[under]{over}\]
 ```
 
+Multiple pairs of `$$…$$` or `\[…\]` on one line are parsed as separate inline formulas. Put each formula on its own line for block display. Inside a formula, `\$` represents a literal dollar sign and keeps the formula open.
+
+$$a^2$$ + $$b^2$$ = $$c^2$$
+
+```markdown
+$$a^2$$ + $$b^2$$ = $$c^2$$
+
+$\$5 + \$3 = \$8$
+```
+
 For more usage: [https://katex.org/docs/supported.html](https://katex.org/docs/supported.html)
 
 ---
 
 ## 🐵 Diagram
+
+Mermaid accepts backtick and tilde fences with optional spaces around `mermaid`. Close the fence to render the diagram, including inside blockquotes and lists.
+
+```markdown
+> ~~~ mermaid
+> flowchart LR
+>   A --> B
+> ~~~
+```
 
 ```mermaid
 ---
@@ -381,7 +404,7 @@ failure、danger、bug、example、quote、hint、caution、error、attention
 
 Starting with v7.x, the default parser uses `JSON5.parse` and requires a top-level object. Unquoted property names, single-quoted strings, comments, and trailing commas are supported. JSON5 parses data only, so functions, variable references, `new`, and call expressions are not supported.
 
-ECharts fences support backticks or tildes (for example, `~~~echarts`) and can be nested in lists or blockquotes. Charts initialize only after the fence is correctly closed.
+ECharts accepts backtick and tilde fences with optional spaces around `echarts` (for example, `~~~ echarts`). Charts initialize only after the fence closes, including inside lists and blockquotes.
 
 Default rendering protection sets tooltips to `richText`, so HTML formatters appear as text. It also escapes data-view labels and restricts chart link protocols, including in `baseOption`, timeline, and media options.
 
@@ -389,23 +412,31 @@ In the data view, `buttonColor` and `buttonTextColor` accept common color format
 
 `parseOption` only controls parsing; replacing it keeps rendering protection enabled. Override `editorExtensions.echarts.sanitizeOption` only for fully trusted documents. See [ECharts configuration and rendering protection](https://imzbf.github.io/md-editor-v3/en-US/api#%F0%9F%A5%A0%20editorExtensions).
 
+Since 7.2.1, use arrays for timeline `options`, for `data` and `levels` in `treemap` and `sunburst` series, and for `children` at every node. In this example, both frames share an `id` so they inherit the series type from `baseOption`. Click Q1 or Q2 on the timeline to switch datasets.
+
 ```echarts
 {
-  tooltip: {
-    trigger: 'axis'
+  baseOption: {
+    timeline: { axisType: 'category', data: ['Q1', 'Q2'] },
+    color: ['#3562a1', '#14796b'],
+    series: [{
+      id: 'sales',
+      type: 'treemap',
+      levels: [{ itemStyle: { gapWidth: 4 } }, { itemStyle: { gapWidth: 2 } }],
+      label: { formatter: '{b}  {c}' },
+      breadcrumb: { show: false },
+      bottom: 60
+    }]
   },
-  xAxis: {
-    type: 'category',
-    data: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-  },
-  yAxis: {
-    type: 'value'
-  },
-  series: [
-    {
-      data: [150, 230, 224, 218, 135, 147, 260],
-      type: 'line'
-    }
+  options: [
+    { series: [{ id: 'sales', data: [
+      { name: 'Online', children: [{ name: 'Web', value: 30 }, { name: 'App', value: 20 }] },
+      { name: 'Store', value: 50 }
+    ] }] },
+    { series: [{ id: 'sales', data: [
+      { name: 'Online', children: [{ name: 'Web', value: 45 }, { name: 'App', value: 35 }] },
+      { name: 'Store', value: 20 }
+    ] }] }
   ]
 }
 ```
@@ -413,21 +444,27 @@ In the data view, `buttonColor` and `buttonTextColor` accept common color format
 ````markdown
 ```echarts
 {
-  tooltip: {
-    trigger: 'axis'
+  baseOption: {
+    timeline: { axisType: 'category', data: ['Q1', 'Q2'] },
+    color: ['#3562a1', '#14796b'],
+    series: [{
+      id: 'sales',
+      type: 'treemap',
+      levels: [{ itemStyle: { gapWidth: 4 } }, { itemStyle: { gapWidth: 2 } }],
+      label: { formatter: '{b}  {c}' },
+      breadcrumb: { show: false },
+      bottom: 60
+    }]
   },
-  xAxis: {
-    type: 'category',
-    data: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-  },
-  yAxis: {
-    type: 'value'
-  },
-  series: [
-    {
-      data: [150, 230, 224, 218, 135, 147, 260],
-      type: 'line'
-    }
+  options: [
+    { series: [{ id: 'sales', data: [
+      { name: 'Online', children: [{ name: 'Web', value: 30 }, { name: 'App', value: 20 }] },
+      { name: 'Store', value: 50 }
+    ] }] },
+    { series: [{ id: 'sales', data: [
+      { name: 'Online', children: [{ name: 'Web', value: 45 }, { name: 'App', value: 35 }] },
+      { name: 'Store', value: 20 }
+    ] }] }
   ]
 }
 ```

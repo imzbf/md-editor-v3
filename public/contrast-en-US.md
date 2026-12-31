@@ -1,4 +1,26 @@
-This is the content that is incompatible only.
+This page covers settings and usage you may need to adjust when upgrading.
+
+## 🔒 Upgrade from 7.2.0 to 7.2.1
+
+### 📊 ECharts array validation
+
+If you use the default `editorExtensions.echarts.sanitizeOption`, check both the charts in your Markdown and the options returned by `echartsConfig`.
+
+- Use an array for the top-level timeline `options`, even for a single frame.
+- Use arrays for `data` and `levels` in `treemap` and `sunburst` series and for node `children` at every depth. This also applies to series in `baseOption`, timeline frames and `media[].option`, including series that inherit their type.
+
+Omit unused fields or set them to `null`. For other non-array values, `MdEditor` and `MdPreview` skip chart initialization and keep the escaped source visible. `MdEditor` also reports `name: 'echarts'` through `onError`. If you supply your own `sanitizeOption`, include these checks in it.
+
+See the [treemap timeline example](https://imzbf.github.io/md-editor-v3/en-US/syntax#%F0%9F%93%8A%20Echarts).
+
+### 🎱 Heading anchors
+
+The default generator adds numeric suffixes to duplicate headings and assigns IDs to headings in blockquotes, lists and admonitions. Check links to duplicate headings. If you supply a custom `mdHeadingId`, make sure it returns unique IDs.
+
+### 📋 Input and paste callbacks
+
+- With `maxLength` set, `onChange` receives committed, validated IME input. Avoid relying on intermediate composition updates.
+- When pasting multiple Markdown images, `transformImgUrl` runs once per URL. Return the corresponding URL from each call. Pasting files without images no longer calls `onUploadImg` with an empty array.
 
 ## 🔒 Upgrade from 7.1.2 to 7.2.0
 
