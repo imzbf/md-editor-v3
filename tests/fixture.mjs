@@ -10,7 +10,7 @@ const root =
     : mode === 'shadow'
       ? host.attachShadow({ mode: 'open' }).appendChild(document.createElement('div'))
       : host;
-const preview = ['catalog', 'detached', 'shadow'].includes(mode);
+const preview = ['catalog', 'detached', 'shadow', 'echarts-preview'].includes(mode);
 const source =
   mode === 'catalog'
     ? '# First\n\n' + 'paragraph\n\n'.repeat(60) + '# Second\n\n# Last'
@@ -53,7 +53,7 @@ const props = (id) => ({
   maxLength: mode.endsWith('limit') ? 3 : undefined,
   noHighlight: true,
   noMermaid: true,
-  noEcharts: true,
+  noEcharts: !mode.startsWith('echarts'),
   noKatex: true,
   noUploadImg: true,
   noPrettier: mode !== 'format',

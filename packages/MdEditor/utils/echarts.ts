@@ -8,6 +8,17 @@ const isOption = (value: unknown): value is Option => {
 
 const asList = <T>(value: T | T[]): T[] => (Array.isArray(value) ? value : [value]);
 
+// ECharts 会按 length 和下标读取时间轴帧和树节点。只接受真正的数组，避免漏检
+// 索引下的配置，也避免按不可信的 length 分配空间。
+const getOptionArray = (option: Option, key: string): unknown[] | undefined => {
+  const value = option[key];
+  if (value == null) return;
+  if (!Array.isArray(value)) {
+    throw new TypeError(`ECharts "${key}" must be an array.`);
+  }
+  return value;
+};
+
 // ECharts 的组件既支持单个对象，也支持数组；只访问已知配置节点，保留业务数据。
 const mapComponents = (value: any, transform: (item: Option) => Option) => {
   if (Array.isArray(value)) {
@@ -86,7 +97,8 @@ const assertSafeFilter = (condition: unknown): void => {
 const sanitizeTreeNode = (node: Option): Option => {
   const result = { ...node };
   if (Object.hasOwn(node, 'link')) result.link = safeLink(node.link);
-  if (node.children) result.children = mapComponents(node.children, sanitizeTreeNode);
+  const children = getOptionArray(node, 'children');
+  if (children) result.children = mapComponents(children, sanitizeTreeNode);
   return result;
 };
 
@@ -107,7 +119,10 @@ export const sanitizeEchartsOption = (option: unknown): Option => {
 
   // ECharts 只展开根配置上的 baseOption/options/media，不递归解释增量项中的同名字段。
   const layers = [isOption(option.baseOption) ? option.baseOption : option];
-  if (Array.isArray(option.options)) layers.push(...option.options.filter(isOption));
+  const frames = getOptionArray(option, 'options');
+  frames?.forEach((frame) => {
+    if (isOption(frame)) layers.push(frame);
+  });
   if (Array.isArray(option.media)) {
     option.media.forEach((item) => {
       if (isOption(item) && isOption(item.option)) layers.push(item.option);
@@ -189,8 +204,10 @@ export const sanitizeEchartsOption = (option: unknown): Option => {
         if (!isTree) return series;
 
         const next = sanitizeTreeNode(series);
-        if (series.data) next.data = mapComponents(series.data, sanitizeTreeNode);
-        if (series.levels) next.levels = mapComponents(series.levels, sanitizeTreeNode);
+        for (const key of ['data', 'levels']) {
+          const nodes = getOptionArray(series, key);
+          if (nodes) next[key] = mapComponents(nodes, sanitizeTreeNode);
+        }
         return next;
       });
     }
@@ -200,11 +217,7 @@ export const sanitizeEchartsOption = (option: unknown): Option => {
 
   const result = sanitizeLayer(option);
   if (isOption(option.baseOption)) result.baseOption = sanitizeLayer(option.baseOption);
-  if (Array.isArray(option.options)) {
-    result.options = option.options.map((item) =>
-      isOption(item) ? sanitizeLayer(item) : item
-    );
-  }
+  if (frames) result.options = mapComponents(frames, sanitizeLayer);
   if (Array.isArray(option.media)) {
     result.media = option.media.map((item) =>
       isOption(item) && isOption(item.option)

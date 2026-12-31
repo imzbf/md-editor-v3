@@ -40,6 +40,9 @@ async function open(t, mode) {
   });
   await page.route('**/*', (route) => {
     const { pathname, hostname } = new URL(route.request().url());
+    if (pathname.endsWith('/dist/echarts.min.js')) {
+      return route.fulfill({ path: resolve('node_modules/echarts/dist/echarts.min.js') });
+    }
     if (hostname !== 'localhost') return route.abort();
     if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: html });
     if (pathname === '/image.svg')
@@ -56,7 +59,7 @@ async function open(t, mode) {
   });
   await page.goto('http://localhost/?' + mode);
   await page.waitForFunction(() => !!window.fixture?.editors.a);
-  if (!['detached', 'shadow', 'catalog'].includes(mode)) {
+  if (!['detached', 'shadow', 'catalog', 'echarts-preview'].includes(mode)) {
     await page.waitForFunction(() => !!fixture.view());
   }
   return page;
@@ -140,6 +143,75 @@ test('未插入页面的预览容器也能初始化图片', async (t) => {
   const page = await open(t, 'detached');
   await page.waitForFunction(() => fixture.root.querySelector('img.medium-zoom-image'));
 });
+
+for (const mode of ['echarts-editor', 'echarts-preview']) {
+  test(`${mode} 拒绝时间轴和树图中的类数组，正常数组仍按默认策略渲染`, async (t) => {
+    const page = await open(t, mode);
+    const arrayLike = (item) => ({ length: 1, 0: item });
+    const timeline = { show: false, axisType: 'category', data: ['a'] };
+    const frame = { tooltip: { renderMode: 'html', formatter: '<b>text</b>' } };
+    const node = { name: 'leaf', value: 1, link: 'about:blank' };
+    const baseOption = { timeline, series: { id: 'tree', type: 'sunburst' } };
+    const invalid = [
+      { timeline, options: arrayLike(frame) },
+      { series: { type: 'treemap', data: [{ children: arrayLike(node) }] } },
+      { baseOption, options: [{ series: { id: 'tree', data: arrayLike(node) } }] },
+      {
+        baseOption,
+        media: [{ option: { series: { id: 'tree', levels: arrayLike(node) } } }]
+      }
+    ];
+    const valid = {
+      timeline,
+      options: [frame],
+      dataset: { source: [{ length: 1, link: 'about:blank' }] },
+      series: {
+        type: 'treemap',
+        levels: [{ link: 'about:blank' }],
+        data: [{ children: [node, { name: 'safe', value: 2, link: '/safe' }] }]
+      }
+    };
+    const sources = [...invalid, valid].map((option) => JSON.stringify(option));
+    const markdown = sources
+      .map((source) => '~~~echarts\n' + source + '\n~~~')
+      .join('\n\n');
+    // setOption 报错也会恢复源码，需确认只有合法配置进入了初始化。
+    await page.waitForFunction(() => !!window.echarts);
+    await page.evaluate((value) => {
+      const init = echarts.init.bind(echarts);
+      fixture.chartSources = [];
+      echarts.init = (element, ...args) => {
+        fixture.chartSources.push(element.textContent);
+        return init(element, ...args);
+      };
+      fixture.change(value);
+    }, markdown);
+
+    const blocks = page.locator('.md-editor-echarts');
+    await blocks.last().locator('canvas').waitFor();
+    assert.deepEqual(await page.evaluate(() => fixture.chartSources), [sources.at(-1)]);
+    assert.deepEqual(
+      await page.locator('.md-editor-echarts:not([data-processed])').allTextContents(),
+      sources.slice(0, -1)
+    );
+    if (mode === 'echarts-editor') {
+      assert.deepEqual(
+        await page.evaluate(() => fixture.errors),
+        invalid.map(() => 'echarts')
+      );
+    }
+    const option = await blocks
+      .last()
+      .evaluate((el) => echarts.getInstanceByDom(el).getOption());
+    assert.equal(option.tooltip[0].renderMode, 'richText');
+    assert.deepEqual(option.dataset[0].source, valid.dataset.source);
+    assert.equal(option.series[0].levels[0].link, '');
+    assert.deepEqual(
+      option.series[0].data[0].children.map((item) => item.link),
+      ['', '/safe']
+    );
+  });
+}
 
 test('Shadow DOM 中的图片可放大并按 Escape 关闭', async (t) => {
   const page = await open(t, 'shadow');
