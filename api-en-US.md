@@ -9,7 +9,7 @@ This is the props of `MdPreview`, which is also part of `MdEditor`:
 - **type**: `string`
 - **default**: `''`
 
-  Markdown content.
+  Markdown content. Use `v-model` to keep it in sync. Updating `modelValue` from the parent loads the new content without triggering another `onChange`.
 
   ```vue
   <MdEditor v-model="xxx" />
@@ -180,9 +180,11 @@ This is the props of `MdPreview`, which is also part of `MdEditor`:
 ### 🎱 mdHeadingId
 
 - **type**: `MdHeadingId`
-- **default**: `({ text }) => text`
+- **default**: Heading text with a numeric suffix for duplicates
 
-  Heading `ID` generator.
+  Since 7.2.1, headings inside blockquotes, lists and admonitions also receive IDs. The default generator reserves every original heading. For example, the headings `A`, `A` and `A-1` get the IDs `A`, `A-2` and `A-1`, respectively.
+
+  A custom function supplies the final ID. Use the one-based `index` if you need to ensure uniqueness within the document.
 
   ```vue
   <template>
@@ -296,7 +298,7 @@ This is the props of `MdPreview`, which is also part of `MdEditor`:
 - **type**: `boolean`
 - **default**: `false`
 
-  Enable the function of enlarging images.
+  Set to `true` to disable image zoom. By default, zoom also works in Shadow DOM and in preview containers created before they are attached to the page.
 
   ```vue
   <MdEditor noImgZoomIn />
@@ -489,7 +491,7 @@ Except for the same as `MdPreview`:
 - **type**: `boolean`
 - **default**: `false`
 
-  Screenfull in web page.
+  Start the editor in full-page mode.
 
 ---
 
@@ -593,7 +595,7 @@ Except for the same as `MdPreview`:
 - **type**: `boolean`
 - **default**: `false`
 
-  Disable Prettier formatting for Markdown content. Set it to `true` to disable Prettier.
+  Set to `true` to disable Prettier. If the document changes while formatting or the result matches the original text, the editor skips the replacement and preserves the current selection.
 
 ---
 
@@ -650,7 +652,7 @@ Except for the same as `MdPreview`:
 - **type**: `boolean`
 - **default**: `true`
 
-  Scroll default setting.
+  Enable synchronized scrolling between the editor and the preview by default. When the preview lags behind, the editor skips stale line numbers and resumes synchronization after the preview updates.
 
 ---
 
@@ -699,7 +701,9 @@ Except for the same as `MdPreview`:
 - **type**: `number`
 - **default**: `undefined`
 
-  Same as `maxlength` in native textarea.
+  The limit applies to the full document after typing, pasting or formatting. Replacing a selection frees the space it occupied. For IME input, the editor checks the committed text. If it exceeds the limit, the editor restores the previous text and selection and reports `overlength` through `onError`.
+
+  A document loaded through `modelValue` can exceed the limit. You can shorten it in steps by deleting text or making shorter replacements. Set `undefined` to remove the limit. A value of `0` sets a zero-length limit.
 
 ---
 
@@ -708,7 +712,7 @@ Except for the same as `MdPreview`:
 - **type**: `boolean`
 - **default**: `false`
 
-  Auto detect the type of pasted code, only support that copied from `vscode`.
+  Use VS Code clipboard metadata to wrap pasted code in a fenced block with a language tag. The block replaces the selection or is inserted at the cursor. Pasting inside inline code or a code block keeps the original text.
 
 ---
 
@@ -783,7 +787,9 @@ Except for the same as `MdPreview`:
 - **type**: `(imgUrl: string) => string | Promise<string>`
 - **default**: `t => t`
 
-  Transform image links
+  Transform each image URL in pasted Markdown in place, preserving alt text, titles and surrounding text. Pasting a URL after `![alt](` also triggers conversion. Ordinary links, code examples and empty clipboard text are skipped.
+
+  If any conversion throws or returns a rejected promise, the editor pastes the entire original text. If the original selection was edited or a different document was loaded while waiting, the editor discards the result.
 
 ---
 
@@ -952,7 +958,7 @@ For more info, click [Internal Components](#%F0%9F%AA%A4%20Internal%20Components
 
 - **type**: `(v: string) => void`
 
-  Content changed event(bind to `oninput` of `textarea`).
+  Receives the updated Markdown. With `maxLength` set, `MdEditor` waits for IME composition to finish and validates the result before emitting it. In `MdPreview`, toggling an interactive task checkbox also triggers this event.
 
 ---
 
@@ -960,7 +966,7 @@ For more info, click [Internal Components](#%F0%9F%AA%A4%20Internal%20Components
 
 - **type**: `(h: string) => void`
 
-  Compile markdown successful event, you can use it to get the html code.
+  Receives the rendered preview HTML. Use the second argument of `onSave` for HTML that matches the Markdown being saved.
 
 ---
 
@@ -988,23 +994,25 @@ Except for the same as `MdPreview`:
 
 - **type**: `(v: string, h: Promise<string>) => void`
 
-  Saving content event, `ctrl+s` and clicking button will trigger it.
+  Triggered by the save shortcut, the save button or `triggerSave()`. `v` is the Markdown at the time of saving. `h` resolves to the HTML rendered from that same text and processed by `sanitize`. It does not wait for a preview refresh, even on the first save, during a pending update or when the HTML is unchanged. A rendering failure rejects the promise.
 
   ```vue
   <template>
-    <MdEditor @onSave="onSave" />
+    <MdEditor v-model="text" @onSave="onSave" />
   </template>
 
   <script setup>
+  import { ref } from 'vue';
   import { MdEditor } from 'md-editor-v3';
   import 'md-editor-v3/lib/style.css';
 
-  const onSave = (v, h) => {
-    console.log(v);
-
-    h.then((html) => {
-      console.log(html);
-    });
+  const text = ref('# Hello Editor');
+  const onSave = async (v, h) => {
+    try {
+      console.log(v, await h);
+    } catch (error) {
+      console.error(error);
+    }
   };
   </script>
   ```
@@ -1015,7 +1023,9 @@ Except for the same as `MdPreview`:
 
 - **type**: `(files: Array<File>, callback: (urls: string[] | { url: string; alt: string; title: string }[]) => void) => void`
 
-  Uploading picture event, when picture is uploading the modal will not close, please provide right urls to the callback function.
+  Call `callback` once with the image URLs or objects containing `url`, `alt` and `title` in file order. Pass the original `title`. The editor escapes single quotes, backslashes and `&`. Call `callback([])` to finish without replacing the selection.
+
+  Only image files trigger an upload on paste. The upload tracks the original insertion point even if the cursor moves. Results are discarded if the selected text was edited or the document was replaced.
 
   ```vue
   <template>
@@ -1054,7 +1064,7 @@ Except for the same as `MdPreview`:
 
     // Approach 2
     // callback(
-    //   res.map((item: any) => ({
+    //   res.map((item) => ({
     //     url: item.data.url,
     //     alt: 'alt',
     //     title: 'title'
@@ -1070,7 +1080,7 @@ Except for the same as `MdPreview`:
 
 - **type**: `(err: InnerError) => void`
 
-  Captures missing `Cropper`, `fullscreen`, or `prettier` dependencies, input length limit errors, `mermaid` rendering errors, and `echarts` parsing, sanitization, or rendering errors.
+  Reports cropping, fullscreen, formatting, input length, Mermaid and ECharts errors. When Prettier or its Markdown plugin is unavailable or formatting fails, only the editor that requested formatting receives `name: 'prettier'`. The text and selection stay intact.
 
   ```ts
   export interface InnerError {
@@ -1178,7 +1188,7 @@ After 2.5.0, Editor exposes several methods on the instance, used to get or chan
 
 ```vue
 <template>
-  <MdEditor ref="editorRef" />
+  <MdEditor ref="editorRef" v-model="text" />
 </template>
 
 <script setup lang="ts">
@@ -1191,6 +1201,7 @@ import type { ExposeParam } from 'md-editor-v3';
 
 import 'md-editor-v3/lib/style.css';
 
+const text = ref('# Hello Editor');
 const editorRef = ref<ExposeParam>();
 
 onMounted(() => {
@@ -1262,7 +1273,7 @@ Get the internal state of the editor, including pageFullscreen, fullscreen, prev
 
 ### 💻 togglePageFullscreen
 
-Toggle status of fullscreen within the page.
+Toggle full-page mode. If several editors are fullscreen, the page recovers its previous scroll settings when the last one exits or unmounts.
 
 ```js
 editorRef.value?.togglePageFullscreen(true);
@@ -1274,7 +1285,7 @@ editorRef.value?.togglePageFullscreen(true);
 
 ### 🖥 toggleFullscreen
 
-Toggle status of fullscreen widthin browser.
+Call this from a user action such as a click to toggle browser fullscreen. It works without a toolbar or a preloaded script. Only the editor that requested fullscreen controls that session. The editor updates its state when the browser exits fullscreen, including via Esc.
 
 ```js
 editorRef.value?.toggleFullscreen(true);
@@ -1286,7 +1297,7 @@ editorRef.value?.toggleFullscreen(true);
 
 ### 📖 togglePreview
 
-Toggle status of preview.
+Toggle the Markdown preview. Opening it closes the HTML preview. If the Markdown preview is already closed, `togglePreview(false)` leaves the HTML preview unchanged.
 
 ```js
 editorRef.value?.togglePreview(true);
@@ -1298,7 +1309,7 @@ editorRef.value?.togglePreview(true);
 
 ### 📖 togglePreviewOnly
 
-Toggle into Preview Only Mode.
+Toggle preview-only mode using the active Markdown or HTML preview. If both are closed, the editor opens the Markdown preview temporarily and returns to editing alone on exit.
 
 ```js
 editorRef.value?.togglePreviewOnly(true);
@@ -1310,7 +1321,7 @@ editorRef.value?.togglePreviewOnly(true);
 
 ### 📼 toggleHtmlPreview
 
-Toggle status of htmlPreview.
+Toggle the HTML preview. Opening it closes the Markdown preview. If the HTML preview is already closed, `toggleHtmlPreview(false)` leaves the Markdown preview unchanged.
 
 ```js
 editorRef.value?.toggleHtmlPreview(true);
@@ -1368,14 +1379,13 @@ editorRef.value?.insert((selectedText) => {
 
 ### 🎯 focus
 
-Focus on the textarea.
+Focus the editor. Omit the argument to reuse the previous position, or pass `'start'` or `'end'` to move to the start or end of the document. Both `rangeAnchor` and `rangeHead` accept `0`. Omitted endpoints default to `cursorPos`.
 
 ```ts
 import type { FocusOption } from 'md-editor-v3';
 
-const option: FocusOption | undefined = 'start';
-
-// Cursor position when focusing on textarea, default: position when it last lost focus
+// Select Hel in a document containing Hello
+const option: FocusOption = { cursorPos: 3, rangeAnchor: 0, rangeHead: 3 };
 editorRef.value?.focus(option);
 ```
 
@@ -1397,7 +1407,7 @@ type FocusOption =
 
 ### ✒️ rerender
 
-Re render the content.
+Render the preview again. Enabled task checkboxes and image zoom remain available after `rerender()` or reopening the preview.
 
 ```js
 editorRef.value?.rerender();
@@ -1437,7 +1447,7 @@ editorRef.value?.domEventHandlers({
 
 ### 🎛 execCommand
 
-Insert content into the editor via trigger.
+Run an editor command. Whole-line operations such as headings, blockquotes, lists and task lists cover the selected lines. If the selection ends at the start of the next line, that line stays unchanged.
 
 ```js
 editorRef.value?.execCommand('bold');
@@ -1807,6 +1817,8 @@ config({
 
 Use `editorExtensions` to configure extension instances and resource URLs. The editor can reuse a script loaded by your application if its `id`, resolved `src`, script type, and `noModule` setting all match.
 
+Since 7.2.1, fullscreen uses the bundled `screenfull` by default. To supply a specific version, inject `screenfull.instance` or specify a self-hosted script via `screenfull.js`.
+
 ```typescript
 import { config } from 'md-editor-v3';
 
@@ -1894,10 +1906,11 @@ The full pipeline is `parseOption → echartsConfig → sanitizeOption → setOp
 - Tooltips use `renderMode: 'richText'`, drawing HTML strings as text. Setting `renderMode: 'html'` in Markdown does not restore HTML tooltips.
 - The editor escapes the `title` and `lang` labels in `toolbox.feature.dataView` and checks the button colors, including values inherited from the toolbox and top-level options.
 - For the built-in `filter` and `echarts:filter` transforms in `dataset.transform`, a `reg` condition causes the entire chart option to be rejected. This includes conditions nested under `and`, `or`, or `not`. Data fields named `reg` in `dataset.source` are unaffected.
+- Since 7.2.1, the top-level timeline `options`, `data` and `levels` on `treemap` and `sunburst` series, and node `children` at every depth must be arrays. Missing fields and values of `null` or `undefined` are skipped. Any other non-array value rejects the entire chart before initialization.
 - Title `link` / `sublink` and treemap or sunburst node `link` values, including links inherited from top-level options, allow HTTP(S), `mailto:`, `tel:`, and relative URLs. Other protocols, including `javascript:`, are removed.
 - The same rules apply to `baseOption`, timeline `options`, and `media[].option`, preserving business data in identified ordinary series and `dataset.source`.
 
-In mixed charts, incremental series that omit `type` (or provide an empty value) and have no identifiable `id` also have their `link` fields restricted as tree links. Provide an explicit `type` or a stable `id` to preserve business fields with that name in ordinary series.
+In charts that include treemap or sunburst series, incremental series that omit `type` (or provide an empty value) and have no identifiable `id` also undergo tree array and link checks. Provide an explicit `type` or a stable `id` to preserve business fields with those names in ordinary series.
 
 `sanitize` processes the HTML generated from Markdown. It cannot cover DOM that ECharts creates later during hover or click interactions. Overriding only `parseOption` or `echartsConfig` keeps the default rendering protection. Application-provided function callbacks remain trusted code.
 
@@ -2477,6 +2490,8 @@ const toolbars = ['bold', 0, 'github'];
 
 ### 🐻 MdCatalog
 
+By default, the catalog uses the heading IDs in the linked preview. When synchronized with the preview, highlighting skips hidden headings and those yet to render. If you set `mdHeadingId` on `MdCatalog`, use the same function as the associated editor or preview.
+
 - **props**
   - **editorId**: `string`, required, editor's `id`, used to register listening events.
   - **class**: `string`, optional.
@@ -2507,11 +2522,11 @@ import 'md-editor-v3/lib/preview.css';
 
 const state = reactive({
   theme: 'dark',
-  text: 'heading',
+  text: '## Heading\n\n> ## Heading',
   id: 'my-editor',
 });
 
-const scrollElement = document.documentElement;
+const scrollElement = 'html';
 </script>
 ```
 

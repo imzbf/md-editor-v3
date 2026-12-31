@@ -123,7 +123,7 @@ import 'md-editor-v3/lib/preview.css';
 
 const id = 'preview-only';
 const text = ref('# Hello Editor');
-const scrollElement = document.documentElement;
+const scrollElement = 'html';
 </script>
 ```
 
@@ -135,12 +135,11 @@ const scrollElement = document.documentElement;
 
 ## 🎛 Web Component 中使用
 
-完整的示例参考源码中提供的[示例项目](https://github.com/imzbf/md-editor-v3/tree/main/example/webComponent)
+完整的示例参考源码中提供的[示例项目](https://github.com/imzbf/md-editor-v3/tree/main/examples/webComponent)
 
-下面是注意事项
+从 7.2.1 开始，内置图片放大支持 Shadow DOM。点击预览中的图片即可放大，按 Esc 关闭。可通过 `noImgZoomIn` 禁用。
 
-1. 内部的图片放大查看无效，需要自行实现！！！
-2. 不能默认的使用 CDN 引用依赖库，参考[[自行引入扩展库]](https://imzbf.github.io/md-editor-v3/zh-CN/demo#%F0%9F%99%8D%F0%9F%8F%BB%E2%80%8D%E2%99%82%EF%B8%8F%20%E8%87%AA%E8%A1%8C%E5%BC%95%E5%85%A5%E6%89%A9%E5%B1%95%E5%BA%93)！！！
+请将编辑器和扩展库的样式引入组件的 Shadow Root，参见[自行引入扩展库](https://imzbf.github.io/md-editor-v3/zh-CN/demo#%F0%9F%99%8D%F0%9F%8F%BB%E2%80%8D%E2%99%82%EF%B8%8F%20%E8%87%AA%E8%A1%8C%E5%BC%95%E5%85%A5%E6%89%A9%E5%B1%95%E5%BA%93)。
 
 ## 🥂 扩展功能
 
@@ -462,9 +461,9 @@ const state = reactive({
 
 ### 🛠 扩展库替换
 
-highlight、prettier、cropper、screenfull 均使用外链引入，在无外网的时候，部分可将项目中已安装的依赖传入，也可以使用下载好的引用。
+默认通过 CDN 加载 Highlight.js、Prettier 和 Cropper 等扩展。在内网环境中，可以注入已安装的实例或配置自托管地址。
 
-`screenfull` 的例子：
+从 7.2.1 开始，编辑器已内置 `screenfull`。默认全屏无需单独安装或加载脚本。下面两种方式适用于需要指定 `screenfull` 版本的项目。
 
 #### ⚰️ 内置实例
 
@@ -494,7 +493,7 @@ const text = ref('');
 
 #### 📡 内网链接
 
-对应的 js 文件可以去[unpkg.com](https://unpkg.com)，直接找到对应的文件下载即可。
+将能在浏览器中注册 `window.screenfull` 的脚本部署到应用的 `/vendor/screenfull.js`。默认内置版本会在自托管脚本就绪前处理全屏请求。
 
 ```vue
 <template>
@@ -509,7 +508,7 @@ import 'md-editor-v3/lib/style.css';
 config({
   editorExtensions: {
     screenfull: {
-      js: 'https://localhost:8090/screenfull@5.2.0/index.js',
+      js: '/vendor/screenfull.js',
     },
   },
 });
@@ -520,9 +519,9 @@ const text = ref('');
 
 ### 📷 图片上传
 
-默认可以选择多张图片，支持截图粘贴板上传图片，支持复制网页图片粘贴上传。
+可以多选图片，也可以粘贴截图。剪贴板中有图片文件时，`onUploadImg` 只接收图片。只有非图片文件时，编辑器会粘贴随附的文本，没有文本则保留选区。粘贴 Markdown 图片链接时，用 `transformImgUrl` 转换地址。
 
-> 注意：粘贴板上传时，如果是网页上的 gif 图，无法正确上传为 gif 格式！请保存本地后再手动上传。
+下面的示例假设上传接口返回 `{ url: string }`。`Promise.all` 保持原始文件顺序，文件名可直接用作图片标题。若要保留 GIF 动画，请上传原文件。
 
 ```vue
 <template>
@@ -538,25 +537,16 @@ import 'md-editor-v3/lib/style.css';
 const text = ref('# Hello Editor');
 
 const onUploadImg = async (files, callback) => {
-  const res = await Promise.all(
-    files.map((file) => {
-      return new Promise((rev, rej) => {
-        const form = new FormData();
-        form.append('file', file);
-
-        axios
-          .post('/api/img/upload', form, {
-            headers: {
-              'Content-Type': 'multipart/form-data',
-            },
-          })
-          .then((res) => rev(res))
-          .catch((error) => rej(error));
-      });
-    }),
+  const images = await Promise.all(
+    files.map(async (file) => {
+      const form = new FormData();
+      form.append('file', file);
+      const { data } = await axios.post('/api/img/upload', form);
+      return { url: data.url, alt: '', title: file.name };
+    })
   );
 
-  callback(res.map((item) => item.data.url));
+  callback(images);
 };
 </script>
 ```
@@ -677,7 +667,7 @@ const state = reactive({
 
   ```vue
   <template>
-    <MdEditor v-model="text" @onGetCatalog="onGetCatalog" />
+    <MdEditor v-model="state.text" @onGetCatalog="onGetCatalog" />
   </template>
 
   <script setup>
@@ -713,11 +703,11 @@ const state = reactive({
 
   const state = reactive({
     theme: 'dark',
-    text: '标题',
+    text: '## 标题\n\n> ## 标题',
     id: 'my-editor',
   });
 
-  const scrollElement = document.documentElement;
+  const scrollElement = 'html';
   </script>
   ```
 
@@ -793,7 +783,7 @@ const toolbars = ['italic', 'underline', '-', 'bold', '=', 'github'];
 1. 安装依赖
 
 ```shell
-yarn add screenfull katex cropperjs@1 mermaid highlight.js prettier
+yarn add echarts katex cropperjs@1 mermaid highlight.js prettier
 ```
 
 !!! info
@@ -816,7 +806,7 @@ main.js
 import { config } from 'md-editor-v3';
 import 'md-editor-v3/lib/style.css';
 
-import screenfull from 'screenfull';
+import * as echarts from 'echarts';
 
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
@@ -829,11 +819,7 @@ import mermaid from 'mermaid';
 import highlight from 'highlight.js';
 import 'highlight.js/styles/atom-one-dark.css';
 
-// <3.0
-// import prettier from 'prettier';
-// import parserMarkdown from 'prettier/parser-markdown';
-// >=3.0
-import * as prettier from 'prettier';
+import * as prettier from 'prettier/standalone';
 import parserMarkdown from 'prettier/plugins/markdown';
 
 config({
@@ -845,8 +831,8 @@ config({
     highlight: {
       instance: highlight,
     },
-    screenfull: {
-      instance: screenfull,
+    echarts: {
+      instance: echarts,
     },
     katex: {
       instance: katex,
@@ -1087,6 +1073,8 @@ config({
 
 ### ☑️ 可切换状态的任务列表
 
+任务复选框默认只读。将 `taskList` 的 `enabled` 设为 `true` 后，点击复选框即可更新 Markdown。重新打开预览或调用 `rerender()` 后仍可切换。编辑器会跟踪任务的位置，跳过已删除或已改写的任务。处理 CRLF 文档时不会额外插入空行。
+
 ```js
 import { config } from 'md-editor-v3';
 config({
@@ -1111,6 +1099,12 @@ config({
 
 ```vue
 <MdEditor id="myId" v-model="text" />
+```
+
+单独使用 `MdPreview` 时，通过 `v-model` 接收并保存变更。
+
+```vue
+<MdPreview v-model="text" />
 ```
 
 ### 🎳 协同办公
@@ -1350,7 +1344,7 @@ config({
 | KaTeX | `trust: false` | `katexConfig(base)` 返回 `{ ...base, trust: true }` 或提供信任判断函数 |
 | ECharts | 解析 JSON5 对象，使用 `richText` 提示框，转义数据视图文案，校验按钮颜色和链接协议 | 分别配置 `parseOption` 和 `sanitizeOption` |
 
-ECharts 默认将 HTML formatter 的内容显示为文本，并拒绝 `dataset` 内置 `filter` 中的 `reg` 条件。`baseOption`、时间轴和 `media` 配置也遵循这些规则。更换 `parseOption` 不会关闭渲染防护。仅对完全可信的文档才可覆盖 `editorExtensions.echarts.sanitizeOption`。详见 [ECharts 配置与渲染防护](https://imzbf.github.io/md-editor-v3/zh-CN/api#%F0%9F%A5%A0%20editorExtensions)。
+ECharts 默认将 HTML formatter 的内容显示为文本，并拒绝 `dataset` 内置 `filter` 中的 `reg` 条件。从 7.2.1 开始，时间轴 `options` 和树图的 `data`、`levels`、`children` 需要使用数组。这些检查也覆盖 `baseOption`、时间轴帧和 `media[].option` 中的系列。更换 `parseOption` 不会关闭渲染防护。仅对完全可信的文档才可覆盖 `editorExtensions.echarts.sanitizeOption`。详见 [ECharts 配置与渲染防护](https://imzbf.github.io/md-editor-v3/zh-CN/api#%F0%9F%A5%A0%20editorExtensions)。
 
 ## 🧻 编辑此页面
 
